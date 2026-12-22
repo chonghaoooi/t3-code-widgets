@@ -1,4 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Fill" android:orientation="vertical" android:gravity="center_vertical">
+    <TextView style="@style/Hint" android:id="@+id/latestState" android:layout_marginBottom="4dp" android:fontFamily="sans-serif-medium" android:visibility="gone"/>
     <TextView style="@style/Label" android:id="@+id/latest" android:maxLines="2" android:textSize="15sp" android:layout_width="match_parent"/>
     <TextView style="@style/Hint" android:id="@+id/latestMeta" android:layout_width="match_parent" android:layout_marginTop="4dp"/>
 </LinearLayout>

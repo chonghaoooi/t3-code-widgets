@@ -1,5 +1,8 @@
 """Read-only, account-restricted feed behind Tailscale Serve."""
 import datetime as dt
+import time
+from collections import Counter
+from statistics import median
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,70 +16,133 @@ DATA = Path.home() / ".t3" / "userdata"
 APK = "T3-Widgets.apk"
 PORT = 17453
 
-# Work on top-level threads, including forks. Keep requests ahead of queued
-# follow-up runs and avoid transmitting any prompt, transcript or tool data.
+# The active run takes precedence over a queued follow-up. The feed never
+# selects transcript text, tool arguments, command output, or account fields.
 THREADS = """
-SELECT t.thread_id AS id, substr(t.title,1,96) AS title, substr(p.title,1,44) AS project,
-       t.updated_at AS changed,
-       (SELECT q.kind FROM orchestration_v2_projection_runtime_requests q
-        WHERE q.thread_id=t.thread_id AND q.status='pending' AND q.kind!='auth_refresh'
-        ORDER BY q.created_at DESC LIMIT 1) AS request,
-       (SELECT r.status FROM orchestration_v2_projection_runs r
-        WHERE r.thread_id=t.thread_id AND r.status!='rolled_back'
-        ORDER BY (r.status IN ('running','preparing','starting','waiting')) DESC,
-                 r.ordinal DESC LIMIT 1) AS state
+SELECT t.thread_id id, substr(t.title,1,96) title, substr(p.title,1,44) project,
+       t.updated_at changed, q.kind request, q.created_at waiting,
+       r.status state, r.run_id, COALESCE(json_extract(r.payload_json,'$.startedAt'),r.requested_at) started,
+       r.completed_at ended, substr(json_extract(r.payload_json,'$.modelSelection.model'),1,64) model
 FROM orchestration_v2_projection_threads t JOIN projection_projects p USING(project_id)
+LEFT JOIN orchestration_v2_projection_runtime_requests q ON q.rowid=(
+  SELECT rq.rowid FROM orchestration_v2_projection_runtime_requests rq
+  WHERE rq.thread_id=t.thread_id AND rq.status='pending' AND rq.kind!='auth_refresh'
+  ORDER BY rq.created_at DESC LIMIT 1)
+LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
+  SELECT rr.run_id FROM orchestration_v2_projection_runs rr
+  WHERE rr.thread_id=t.thread_id AND rr.status!='rolled_back'
+  ORDER BY (rr.status IN ('running','preparing','starting','waiting')) DESC, rr.ordinal DESC LIMIT 1)
 WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
   AND p.deleted_at IS NULL AND p.archived_at IS NULL
   AND json_extract(t.payload_json,'$.lineage.relationshipToParent') IS NOT 'subagent'
   AND COALESCE(json_extract(t.payload_json,'$.lineage.sideChat'),0)=0
 ORDER BY t.updated_at DESC
 """
-DAYS = """
-SELECT date(r.completed_at,'localtime') day, count(*) n
+HISTORY = """
+SELECT date(r.completed_at,'localtime') day, r.status,
+       substr(json_extract(r.payload_json,'$.modelSelection.model'),1,64) model,
+       (julianday(r.completed_at)-julianday(coalesce(json_extract(r.payload_json,'$.startedAt'),r.requested_at)))*86400 duration
 FROM orchestration_v2_projection_runs r
 JOIN orchestration_v2_projection_threads t USING(thread_id)
 JOIN projection_projects p USING(project_id)
-WHERE r.status='completed' AND r.completed_at >= ?
+WHERE r.status IN ('completed','failed') AND r.completed_at>=?
   AND t.deleted_at IS NULL AND p.deleted_at IS NULL
   AND json_extract(t.payload_json,'$.lineage.relationshipToParent') IS NOT 'subagent'
   AND COALESCE(json_extract(t.payload_json,'$.lineage.sideChat'),0)=0
-GROUP BY day
 """
+TOOLS = """
+SELECT type, status, count(*) n FROM orchestration_v2_projection_turn_items
+WHERE run_id=? AND type IN ('command_execution','dynamic_tool','file_change','web_search','subagent')
+GROUP BY type,status
+"""
+PHASES={'command_execution':'Terminal','dynamic_tool':'Using tools','file_change':'Editing',
+        'web_search':'Searching','subagent':'Delegating'}
+
+def activity(db, run):
+    count=0
+    phase=''
+    for row in db.execute(TOOLS,(run,)):
+        count+=row['n']
+        if row['status'] in ('pending','running','waiting'):
+            phase=PHASES[row['type']]
+    return {'tools':count,'phase':phase}
+
+def history(db,today):
+    days=[today-dt.timedelta(days=i) for i in range(13,-1,-1)]
+    start=dt.datetime.combine(days[0],dt.time()).astimezone(dt.timezone.utc)
+    totals=Counter()
+    models=Counter()
+    failed=0
+    durations=[]
+    for row in db.execute(HISTORY,(start.strftime('%Y-%m-%dT%H:%M:%S.000Z'),)):
+        if row['status']=='failed':
+            failed+=int(row['day']==today.isoformat())
+            continue
+        totals[row['day']]+=1
+        if row['day']>=days[7].isoformat():
+            models[row['model'] or 'Default']+=1
+            if row['duration'] is not None and row['duration']>=0:
+                durations.append(row['duration'])
+    values=[totals[d.isoformat()] for d in days]
+    return {'week':values[7:],'weekday':today.weekday(),'previous':sum(values[:7]),
+            'failedToday':failed,'medianSeconds':round(median(durations)) if durations else None,
+            'models':[{'model':model,'runs':runs} for model,runs in models.most_common(4)]}
 
 def snapshot(data=DATA):
-    today = dt.date.today()
-    days = [today - dt.timedelta(days=i) for i in range(6,-1,-1)]
-    start = dt.datetime.combine(days[0], dt.time()).astimezone(dt.timezone.utc)
-    db = sqlite3.connect((data / "statev2.sqlite").as_uri() + "?mode=ro", uri=True, timeout=1)
+    db=sqlite3.connect((data/'statev2.sqlite').as_uri()+'?mode=ro',uri=True,timeout=1)
     try:
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA query_only=ON")
-        db.execute("BEGIN")
-        totals = dict(db.execute(DAYS, (start.strftime("%Y-%m-%dT%H:%M:%S.000Z"),)))
-        groups = {"running": [], "inbox": [], "recent": []}
+        db.row_factory=sqlite3.Row
+        db.execute('PRAGMA query_only=ON')
+        db.execute('BEGIN')
+        stats=history(db,dt.date.today())
+        groups={'running':[],'inbox':[],'recent':[]}
+        counts=Counter({k:0 for k in groups})
         for row in db.execute(THREADS):
-            item = dict(row)
-            request = item.pop("request")
-            if not item["state"] and not request:
+            item=dict(row)
+            request=item.pop('request')
+            run=item.pop('run_id')
+            if not item['state'] and not request:
                 continue
-            item["title"] = " ".join(item["title"].split()) or "Untitled"
-            if request or item["state"] == "waiting":
-                item["state"] = {"user_input":"Question", "command":"Approval",
-                                 "file_change":"Approval"}.get(request, "Waiting")
-                groups["inbox"].append(item)
-            elif item["state"] in ("running", "queued", "starting", "preparing"):
-                item["state"] = item["state"].capitalize()
-                groups["running"].append(item)
+            group=None
+            if request or item['state']=='waiting':
+                item['state']={'user_input':'Question','command':'Approval','file_change':'Approval'}.get(request,'Waiting')
+                group='inbox'
             else:
-                item["state"] = item["state"].capitalize()
-            groups["recent"].append(item)
+                if item['state'] in ('running','queued','starting','preparing'):
+                    group='running'
+                item['state']=item['state'].capitalize()
+            include=[]
+            for target in (['recent',group] if group else ['recent']):
+                counts[target]+=1
+                if len(groups[target])<3:
+                    include.append(target)
+            if not include:
+                continue
+            item['title']=' '.join(item['title'].split()) or 'Untitled'
+            item.update(activity(db,run))
+            for target in include:
+                groups[target].append({k:v for k,v in item.items() if v is not None})
     finally:
         db.close()
-    return {"version":1, "environment":(data/"environment-id").read_text().strip(),
-            "week":[totals.get(day.isoformat(),0) for day in days], "weekday":today.weekday(),
-            "counts":{k:len(v) for k,v in groups.items()},
-            **{k:v[:3] for k,v in groups.items()}}
+    return {'version':1,'environment':(data/'environment-id').read_text().strip(),
+            'counts':dict(counts),**stats,**groups}
+
+def encode(status):
+    return json.dumps(status,separators=(',',':'),ensure_ascii=False).encode()
+
+def changes(read=snapshot, interval=2, heartbeat=20):
+    # Only the Mac checks the database. Unchanged snapshots require no data
+    # transfer beyond the keepalive, including when the phone is locked.
+    last=None
+    deadline=0
+    while True:
+        current=encode(read())
+        now=time.monotonic()
+        if current!=last or now>=deadline:
+            yield b'data: '+current+b'\n\n' if current!=last else b': alive\n\n'
+            last=current
+            deadline=now+heartbeat
+        time.sleep(interval)
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "T3Widgets"
@@ -98,6 +164,25 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def stream(self):
+        self.close_connection=True
+        self.connection.settimeout(15)
+        self.send_response(200)
+        self.send_header("Content-Type","text/event-stream")
+        self.send_header("Cache-Control","private, no-store, no-transform")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Connection","close")
+        self.end_headers()
+        if self.command=="HEAD":
+            return
+        try:
+            for event in changes():
+                self.wfile.write(event)
+                self.wfile.flush()
+        except (OSError,ValueError,sqlite3.Error):
+            # A disconnected phone or a temporarily unavailable T3 database.
+            return
+
     def do_GET(self):
         # Tailscale Serve authenticates the peer and strips client-supplied
         # identity headers. The upstream socket is bound to loopback only.
@@ -107,10 +192,14 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/" + APK and (ROOT/APK).is_file():
             return self.reply(200, (ROOT/APK).read_bytes(), "application/vnd.android.package-archive")
-        if path != "/v1/status" or self.headers.get("X-T3-Widgets") != "1":
+        if self.headers.get("X-T3-Widgets") != "1":
+            return self.reply(404)
+        if path == "/v1/events":
+            return self.stream()
+        if path != "/v1/status":
             return self.reply(404)
         try:
-            payload = json.dumps(snapshot(), separators=(",",":"), ensure_ascii=False).encode()
+            payload = encode(snapshot())
         except (OSError, ValueError, sqlite3.Error):
             return self.reply(503, b"Status unavailable")
         self.reply(200, payload, "application/json; charset=utf-8")

@@ -1,7 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <queries>
         <package android:name="com.t3tools.t3code"/>
         <package android:name="com.t3tools.t3code.preview"/>
@@ -9,7 +12,13 @@
     </queries>
     <application android:label="T3 Widgets" android:icon="@drawable/mark" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@style/Gallery">
-        <service android:name=".LiveSync" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <service android:name=".LiveSync" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <receiver android:name=".LiveSync$Restore" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <activity android:name=".Gallery" android:launchMode="singleTop" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -49,6 +58,14 @@
         <receiver android:name=".Widgets$NewChat" android:label="New chat" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/newchat"/>
+        </receiver>
+        <receiver android:name=".Widgets$Workspace" android:label="Workspace" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/workspace"/>
+        </receiver>
+        <receiver android:name=".Widgets$Models" android:label="Model activity" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/models"/>
         </receiver>
     </application>
 </manifest>

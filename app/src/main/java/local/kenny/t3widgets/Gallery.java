@@ -23,8 +23,8 @@ public final class Gallery extends Activity implements Status.Listener {
     private TextView connection, open, sync, detail;
     private Switch live;
     private boolean busy;
-    private static final int[] HEIGHTS={136,196,196,196,136,136,146,76};
-    private static final int[] ORDER={OVERVIEW,ACTIONS,RUNNING,INBOX,RECENT,WEEK,RESUME,NEW};
+    private static final int[] HEIGHTS={148,208,208,208,146,148,156,76,316,204};
+    private static final int[] ORDER={WORKSPACE,OVERVIEW,RUNNING,INBOX,MODELS,WEEK,RECENT,ACTIONS,RESUME,NEW};
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout line(LinearLayout to,boolean horizontal,int gap) {
@@ -85,10 +85,10 @@ public final class Gallery extends Activity implements Status.Listener {
         LinearLayout caption=line(panel,false,0);
         caption.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         text(caption,"Live updates",16,WHITE,true,false);
-        detail=text(caption,"Every 10 seconds while unlocked",13,MUTED,false,false);
+        detail=text(caption,"Continuous connection to your Mac",13,MUTED,false,false);
         detail.setPadding(0,dp(3),0,0);
         live=new Switch(this);
-        live.setContentDescription("Live updates every 10 seconds");
+        live.setContentDescription("Live updates from your Mac");
         live.setChecked(LiveSync.enabled(this));
         live.setThumbTintList(ColorStateList.valueOf(WHITE));
         live.setTrackTintList(new ColorStateList(
@@ -110,15 +110,16 @@ public final class Gallery extends Activity implements Status.Listener {
         for(int k:ORDER) {
             FrameLayout slot=slots[k]=new FrameLayout(this);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(k==NEW?dp(76):k==RESUME?dp(158):-1,dp(HEIGHTS[k]));
-            lp.topMargin=dp(k==OVERVIEW?4:22);
+            lp.topMargin=dp(k==WORKSPACE?4:22);
             root.addView(slot,lp);
             LinearLayout section=line(root,true,8);
-            String size=k==NEW?"1 × 1":k==RESUME?"2 × 2":HEIGHTS[k]==196?"4 × 3":"4 × 2";
-            text(section,size,13,MUTED,true,true).setPadding(dp(6),0,0,0);
+            String size=k==NEW?"1 × 1":k==RESUME?"2 × 2":k==WORKSPACE?"4 × 4":HEIGHTS[k]>=185?"4 × 3":"4 × 2";
+            String helper=k==WORKSPACE?"Priority threads":k==MODELS?"Last 7 days":k==WEEK?"Daily completions":k==INBOX?"Approvals and questions":k==RUNNING?"Active runs":k==RECENT?"Latest threads":k==OVERVIEW?"Today":k==ACTIONS?"Shortcuts":k==RESUME?"Last active thread":"Start a thread";
+            text(section,size+"   ·   "+helper,12,MUTED,false,true).setPadding(dp(5),0,dp(4),0);
             button(section,"＋ Add",v->pin(k)).setContentDescription("Add "+names[k]);
         }
         TextView foot=text(line(root,false,28),
-                "Live updates use a foreground service. If Android pauses it, tap the T3 logo on a widget to resume. With Live off, Android refreshes about every 30 minutes. Thread titles appear on the home screen.",
+                "Keep Tailscale connected and your Mac awake. Live reconnects after network changes and restarts. If Android stops it, tap the T3 mark to reopen. Thread titles appear on the home screen.",
                 13,MUTED,false,false);
         foot.setLineSpacing(dp(3),1);
         setContentView(scroll);
@@ -139,7 +140,7 @@ public final class Gallery extends Activity implements Status.Listener {
     }
     private void startSession() {
         boolean alreadyRunning=LiveSync.active();
-        boolean started=LiveSync.startFromGallery(this);
+        boolean started=LiveSync.startIfEnabled(this);
         if(!started || alreadyRunning) reload();
         if(!started && LiveSync.enabled(this)) detail.setText("Live paused by Android. Reopen to retry.");
     }
@@ -160,7 +161,7 @@ public final class Gallery extends Activity implements Status.Listener {
         if(isFinishing() || isDestroyed()) return;
         live.setChecked(LiveSync.enabled(this));
         detail.setText(!live.isChecked()?"Standard refresh · About 30 minutes":
-                !LiveSync.active() && hasWindowFocus()?"Paused · Toggle to restart":"Every 10 seconds while unlocked");
+                LiveSync.connected()?"Connected to your Mac":s.offline?"Reconnecting to your Mac…":"Continuous connection to your Mac");
         connection.setText(s.offline?"Offline · Check Tailscale":s.data==null?"Connecting…":"Updated at "+Widgets.syncText(s));
         connection.setTextColor(s.offline?WARNING:MUTED);
         for(int k:ORDER) {

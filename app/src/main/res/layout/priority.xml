@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/priority" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="29dp" android:paddingHorizontal="9dp" android:gravity="center_vertical" android:background="@drawable/subtle">
+    <ImageView android:contentDescription="@null" android:id="@+id/dot" android:layout_width="9dp" android:layout_height="9dp"/>
+    <TextView style="@style/Hint" android:id="@+id/reason" android:layout_marginStart="5dp" android:textSize="11sp" android:fontFamily="sans-serif-medium"/>
+    <TextView style="@style/Hint" android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="8dp" android:textColor="#D8D8D8" android:textSize="12sp"/>
+    <ImageView android:contentDescription="@null" android:id="@+id/chevron" android:layout_width="13dp" android:layout_height="13dp" android:layout_marginStart="5dp"/>
+</LinearLayout>

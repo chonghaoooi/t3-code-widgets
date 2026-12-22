@@ -4,7 +4,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
-from feed import snapshot
+from feed import snapshot, changes
 
 class FeedTest(unittest.TestCase):
     def test_status_groups(self):
@@ -33,9 +33,19 @@ class FeedTest(unittest.TestCase):
                 ('6','running',null,1),('7','running',null,1),('8','waiting',null,1);
             insert into orchestration_v2_projection_runtime_requests values
                 ('2','resolved','command','1'),('3','pending','user_input','1'),('8','pending','command','1');
+            alter table orchestration_v2_projection_runs add column run_id;
+            alter table orchestration_v2_projection_runs add column requested_at;
+            alter table orchestration_v2_projection_runs add column payload_json default '{}';
+            update orchestration_v2_projection_runs set run_id=thread_id||'-'||ordinal;
+            update orchestration_v2_projection_runs set payload_json='{"modelSelection":{"model":"gpt-6.3-astra"}}' where thread_id='2';
+            create table orchestration_v2_projection_turn_items(run_id,type,status,payload_json);
+            insert into orchestration_v2_projection_turn_items values
+                ('2-1','command_execution','running','private command'),
+                ('2-1','file_change','completed','private path');
             """)
             now=dt.datetime.now(dt.timezone.utc).isoformat()
-            db.execute("insert into orchestration_v2_projection_runs values('1','completed',?,1)",(now,))
+            db.execute("insert into orchestration_v2_projection_runs values('1','completed',?,1,'1-1',datetime(?,'-2 minutes'),'{}')",(now,now))
+            db.execute("insert into orchestration_v2_projection_runs values('1','failed',?,2,'1-2',?,'{}')",(now,now))
             db.commit()
             db.close()
             status=snapshot(path)
@@ -44,6 +54,21 @@ class FeedTest(unittest.TestCase):
             self.assertEqual([x['state'] for x in status['inbox']],['Approval','Question'])
             self.assertEqual(status['running'][0]['state'],'Running')
             self.assertEqual(len(status['recent']),3)
-            self.assertEqual(set(status['recent'][0]),{'id','title','project','state','changed'})
+            self.assertEqual(status['failedToday'],1)
+            self.assertAlmostEqual(status['medianSeconds'],120,delta=1)
+            self.assertEqual(status['models'],[{'model':'Default','runs':1}])
+            self.assertEqual(status['running'][0]['model'],'gpt-6.3-astra')
+            self.assertEqual(status['running'][0]['tools'],2)
+            self.assertEqual(status['running'][0]['phase'],'Terminal')
+            self.assertEqual(status['inbox'][0]['waiting'],'1')
+            self.assertNotIn('private',str(status))
+            self.assertNotIn('run_id',str(status))
+
+    def test_stream(self):
+        values=iter([{'a':1},{'a':1},{'a':2}])
+        stream=changes(lambda:next(values),interval=0,heartbeat=0)
+        self.assertEqual(next(stream),b'data: {"a":1}\n\n')
+        self.assertEqual(next(stream),b': alive\n\n')
+        self.assertEqual(next(stream),b'data: {"a":2}\n\n')
 if __name__=='__main__':
     unittest.main()

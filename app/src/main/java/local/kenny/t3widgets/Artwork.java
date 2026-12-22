@@ -13,8 +13,8 @@ final class Artwork {
             MUTED=0xFFA3A3A3, FAINT=0xFF838383,
             PRIMARY=0xFF346BF1, BLUE=0xFF51A2FF, WARNING=0xFFFFB900, ERROR=0xFFFF6467;
     static final String[] names = {"Overview", "In progress", "Needs you", "Recent chats",
-                                  "This week", "Quick actions", "Resume", "New chat"};
-    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7;
+                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity"};
+    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9;
 
     private static void line(Canvas c, Paint p, float... xy) {
         Path path = new Path();
@@ -63,6 +63,29 @@ final class Artwork {
         return image;
     }
 
+    static Bitmap share(int count,int total,int color) {
+        Bitmap b=Bitmap.createBitmap(600,12,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(b);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF262626);
+        c.drawRoundRect(0,0,600,12,6,6,p);
+        p.setColor(color);
+        if(total>0) c.drawRoundRect(0,0,600f*count/total,12,6,6,p);
+        return b;
+    }
+    static Bitmap trend(int[] days) {
+        Bitmap b=Bitmap.createBitmap(210,72,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(b);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        int max=1;
+        for(int n:days) max=Math.max(max,n);
+        for(int i=0;i<7;i++) {
+            p.setColor(i==6?BLUE:0xFF878787);
+            int x=4+i*30;
+            c.drawRoundRect(x,68-Math.max(5,62*days[i]/max),x+20,68,4,4,p);
+        }
+        return b;
+    }
     static Bitmap chart(int[] days, int today) {
         Bitmap out=Bitmap.createBitmap(630,210,Bitmap.Config.ARGB_8888);
         Canvas c=new Canvas(out);
@@ -75,13 +98,14 @@ final class Artwork {
         String[] labels={"M","T","W","T","F","S","S"};
         for(int i=0;i<7;i++) {
             int x=i*90+45;
-            int h=days[i]==0?5:Math.max(12,days[i]*119/max);
+            int h=days[i]==0?5:Math.max(12,days[i]*93/max);
             p.setColor(0xFF191919);
-            c.drawRoundRect(x-20,16,x+20,144,14,14,p);
-            p.setColor(i==6?WHITE:0xFF757575);
+            c.drawRoundRect(x-20,48,x+20,144,8,8,p);
+            p.setColor(i==6?BLUE:0xFF949494);
             if(days[i]==0) p.setColor(0xFF424242);
-            c.drawRoundRect(x-20,144-h,x+20,144,Math.min(14,h/2),Math.min(14,h/2),p);
+            c.drawRoundRect(x-20,144-h,x+20,144,Math.min(8,h/2),Math.min(8,h/2),p);
             p.setColor(i==6?WHITE:MUTED);
+            c.drawText(String.valueOf(days[i]),x,33,p);
             c.drawText(labels[(today+1+i)%7],x,190,p);
         }
         return out;

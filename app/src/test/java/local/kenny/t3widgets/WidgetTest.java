@@ -28,6 +28,8 @@ public class WidgetTest {
     final Context c=RuntimeEnvironment.getApplication();
     static Status sample() throws Exception {
         JSONObject s=new JSONObject().put("version",1).put("environment","mac")
+                .put("failedToday",1).put("previous",35).put("medianSeconds",137)
+                .put("models",new JSONArray("[{model:'gpt-6.3-astra',runs:25},{model:'claude-opus-5-5',runs:15},{model:'gpt-6.2-sol',runs:6}]"))
                 .put("weekday",1).put("week",new JSONArray("[4,8,3,11,7,4,9]"));
         JSONObject counts=new JSONObject();
         for(String group:new String[]{"running","inbox","recent"}){
@@ -39,6 +41,11 @@ public class WidgetTest {
                 items.put(new JSONObject().put("id",group+":"+i).put("project",i==0?"Studio":"Workspace")
                         .put("state",group.equals("inbox")?"Approval":group.equals("running")?"Running":"Completed")
                         .put("title",group.equals("inbox")?"Review the release build":titles[i])
+                        .put("model",i==0?"gpt-6.3-astra":"claude-opus-5-5")
+                        .put("tools",i==0?7:15)
+                        .put("phase",group.equals("running") && i==1?"Editing":"")
+                        .put("started",Instant.now().minusSeconds(180+i*540).toString())
+                        .put("waiting",group.equals("inbox")?Instant.now().minusSeconds(240).toString():null)
                         .put("changed",Instant.now().minusSeconds(180+i*540).toString()));
             }
             s.put(group,items);
@@ -63,12 +70,13 @@ public class WidgetTest {
     }
     @Test public void renderAllSizes() throws Exception {
         Status s=sample();
-        for(int k=0;k<8;k++) {
-            boolean list=k>=RUNNING && k<=RECENT;
-            draw(k,s,k==NEW?76:k==RESUME?158:330,k==NEW?76:list?196:140,"");
-            draw(k,s,k==NEW?44:k==RESUME?102:216,k==NEW?44:list?132:100,"-small");
-            draw(k,new Status(null,0,true),k==NEW?76:k==RESUME?158:330,k==NEW?76:list?196:140,"-offline");
-        }
+        org.robolectric.android.controller.ServiceController<LiveSyncTest.Probe> controller=
+                org.robolectric.Robolectric.buildService(LiveSyncTest.Probe.class).create();
+        controller.get().onStartCommand(new android.content.Intent(c,LiveSync.class),0,1);
+        controller.get().receive(s.data.toString());
+        try {
+            renderPreviews(s);
+        } finally { controller.destroy(); }
         View v=draw(RECENT,s,330,192,"-check");
         assertEquals(5,((ViewGroup)v.findViewById(R.id.body)).getChildCount());
         assertEquals("Polish the settings page",((TextView)v.findViewById(R.id.title)).getText().toString());
@@ -77,6 +85,32 @@ public class WidgetTest {
         assertEquals("threads/mac/recent%3A0",Widgets.destination(s,"recent"));
         assertEquals("t3widget://open/settings/usage?tab=limits",
                 org.robolectric.Shadows.shadowOf(OpenT3.action(c,OpenT3.LIMITS)).getSavedIntent().getDataString());
+    }
+    private void renderPreviews(Status s) throws Exception {
+        for(int k=0;k<names.length;k++) {
+            boolean list=k>=RUNNING && k<=RECENT || k==MODELS;
+            draw(k,s,k==NEW?76:k==RESUME?158:330,k==NEW?76:k==WORKSPACE?316:k==RESUME?156:list?208:148,"");
+            draw(k,s,k==NEW?44:k==RESUME?102:216,k==NEW?44:k==WORKSPACE?180:list?132:100,"-small");
+            draw(k,new Status(null,0,true),k==NEW?76:k==RESUME?158:330,k==NEW?76:k==WORKSPACE?316:k==RESUME?156:list?208:148,"-offline");
+        }
+    }
+    @Test public void detailedViews() throws Exception {
+        Status s=sample();
+        assertEquals("Approval",Widgets.priorities(s,3).get(0).getString("state"));
+        assertEquals("Running",Widgets.priorities(s,3).get(1).getString("state"));
+        assertEquals("Opus 5.5",Widgets.modelName("anthropic/claude-opus-5-5"));
+        View workspace=draw(WORKSPACE,s,345,312,"-check");
+        assertTrue(workspace.findViewById(R.id.create).hasOnClickListeners());
+        assertTrue(((TextView)workspace.findViewById(R.id.weekCount)).getText().toString().contains("46"));
+        View models=draw(MODELS,s,348,200,"-check");
+        assertEquals("GPT-6.3 Astra",((TextView)models.findViewById(R.id.model)).getText().toString());
+        assertTrue(((TextView)models.findViewById(R.id.note)).getText().toString().contains("2m 17s"));
+        s.data.put("running",new JSONArray().put(s.item("running",0)));
+        s.data.getJSONObject("counts").put("running",1);
+        draw(RUNNING,s,330,208,"-single");
+        s.data.put("inbox",new JSONArray()).put("running",new JSONArray());
+        s.data.getJSONObject("counts").put("inbox",0).put("running",0);
+        draw(WORKSPACE,s,330,308,"-quiet");
     }
     @Test public void emptyLists() throws Exception {
         Status s=sample();

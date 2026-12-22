@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import javax.net.ssl.HttpsURLConnection;
 
-/** One small private snapshot for all eight providers. */
+/** One small private snapshot for all providers. */
 final class Status {
     final JSONObject data;
     final long synced;
@@ -84,7 +84,7 @@ final class Status {
     }
 
     // Gallery only subscribes while it is visible. All listeners and the live
-    // timer share the same coalesced request and the same published snapshot.
+    // stream share the same coalesced request and the same published snapshot.
     interface Listener { void show(Status status); }
     private static Listener gallery;
     static void subscribe(Listener listener) { gallery=listener; }
@@ -96,29 +96,43 @@ final class Status {
         if(gallery!=null) gallery.show(status);
     }
 
+    // Serialize writes on the main thread. A slow manual request must never
+    // overwrite an event that arrived while that request was in flight.
+    private static long revision;
+    static void accept(Context c,String data) {
+        revision++;
+        prefs(c).edit().putString("json",data).putLong("at",System.currentTimeMillis())
+                .putBoolean("failed",false).apply();
+        publish(c);
+    }
+    static void disconnected(Context c) {
+        revision++;
+        if(!prefs(c).getBoolean("failed",false)) {
+            prefs(c).edit().putBoolean("failed",true).apply();
+            publish(c);
+        }
+    }
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final List<Runnable> callbacks=new ArrayList<>();
-    // All callers and completion callbacks are on the main thread. Coalesce
-    // simultaneous provider broadcasts so they only make one network request.
-    static void refresh(Context c, Runnable done) {
+    static void refresh(Context c,Runnable done) {
         Context ctx=c.getApplicationContext();
         callbacks.add(done);
         if(callbacks.size()!=1) return;
+        long start=revision;
         IO.execute(()->{
-            try {
-                String raw=fetch();
-                prefs(ctx).edit().putString("json",raw).putLong("at",System.currentTimeMillis())
-                        .putBoolean("failed",false).apply();
-            } catch(IOException | JSONException | SecurityException e) {
-                prefs(ctx).edit().putBoolean("failed",true).apply();
-            } finally {
-                new Handler(Looper.getMainLooper()).post(()->{
-                    List<Runnable> completed=new ArrayList<>(callbacks);
-                    callbacks.clear();
-                    try { publish(ctx); }
-                    finally { for(Runnable r:completed) r.run(); }
-                });
-            }
+            String response=null;
+            try { response=fetch(); }
+            catch(IOException | JSONException | SecurityException ignored) {}
+            String result=response;
+            new Handler(Looper.getMainLooper()).post(()->{
+                List<Runnable> completed=new ArrayList<>(callbacks);
+                callbacks.clear();
+                try {
+                    if(start!=revision || (result==null && LiveSync.connected())) publish(ctx);
+                    else if(result!=null) accept(ctx,result);
+                    else { prefs(ctx).edit().putBoolean("failed",true).apply(); publish(ctx); }
+                } finally { for(Runnable r:completed) r.run(); }
+            });
         });
     }
 }

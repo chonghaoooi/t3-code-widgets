@@ -1,34 +1,38 @@
 # T3 Code Widgets
 
-Eight Android home screen widgets for a T3 Code server on a Mac. The app reads a private Tailscale feed. Tap a thread to open it in the [official T3 Code app](https://play.google.com/store/apps/details?id=com.t3tools.t3code).
+Ten Android home screen widgets for a T3 Code server on a Mac. The app reads a private Tailscale feed. Tap a thread to open it in the [official T3 Code app](https://play.google.com/store/apps/details?id=com.t3tools.t3code).
 
 <p>
-  <img src="app/src/main/res/drawable-xxhdpi/preview_overview.png" width="320" alt="Overview showing example thread counts">
-  <img src="app/src/main/res/drawable-xxhdpi/preview_actions.png" width="320" alt="Quick actions for new chat, resume, limits and open T3">
+  <img src="app/src/main/res/drawable-xxhdpi/preview_workspace.png" width="320" alt="Workspace with priority threads and daily totals">
+  <img src="app/src/main/res/drawable-xxhdpi/preview_models.png" width="320" alt="Completed runs by model">
 </p>
 
 ## Install on Android
 
 1. Connect the phone and Mac to Tailscale under the same account. On the Mac, follow the build and setup steps below once.
 2. Open the private APK link printed by the setup script on the phone. Install the APK and open **T3 Widgets**. If upgrading, choose **Update** to keep your widgets.
-3. Tap **Add** under any preview. If the launcher lacks pinning, hold an empty area of the home screen and choose **Widgets → T3 Widgets**.
+3. For an at-a-glance view, tap **Add** under **Workspace**. The other widgets can be added separately. If the launcher lacks pinning, hold an empty area of the home screen and choose **Widgets → T3 Widgets**.
 4. Connect the official T3 Code app to the same Mac to enable chat actions. Status widgets work independently.
 
 Android 8 or later is required. Android may ask you to allow your browser to install this APK. You can turn that permission back off after installation.
 
 ### Live updates
 
-Opening the gallery starts Live by default. A single foreground service checks for changes every 10 seconds while the phone is awake and unlocked. A blue dot and the time of the last successful sync appear on full-size widgets. Tap the refresh arrow to check immediately. The widgets retain the last snapshot if the Mac goes offline.
+Live starts when you open the gallery. One persistent HTTPS event stream connects the phone to your Mac over Tailscale. The Mac checks T3 every two seconds and sends changes to all widgets through that connection. A heartbeat every 20 seconds helps the phone detect an interrupted connection. A blue **Live** indicator means the app has received data from the stream. The refresh arrow also works on demand.
 
-Live uses extra battery and network data. Turn it off in the gallery for Android's standard update schedule of about 30 minutes. Android may delay updates or stop the service. [Android 15 and later limit background data sync](https://developer.android.com/develop/background-work/services/fgs/timeout) to six hours per 24 hours. Opening the gallery resets the timer. Tap the T3 logo on a widget to return to the gallery and resume Live.
+The app uses Android’s [connected device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) to maintain the connection to the Mac. The six-hour background data sync timer does not apply to this service. The network permissions let Android keep an Internet connection available and signal route changes. All requests use normal system routing through Tailscale.
+
+Live retries after disconnection and checks the link on wake. It can resume after reboot and package updates when Live is enabled and a data widget is pinned. Deep sleep, battery restrictions, force-stop, network loss or a sleeping Mac can interrupt updates. Tap the T3 mark to reopen the gallery if needed. Turn off Live to use the standard Android refresh schedule of about 30 minutes.
 
 | Widget | Size | What it shows or opens |
 | --- | --- | --- |
+| Workspace | 4 × 4 | Priority requests, active or recent threads, today's results, seven-day trend and New chat |
+| Model activity | 4 × 3 | Top models by share of completed runs and median runtime over seven days |
 | Overview | 4 × 2 | Running threads, threads waiting for you and completed runs today |
-| In progress | 4 × 3 | Active threads and queued work |
-| Needs you | 4 × 3 | Pending approvals and questions |
+| In progress | 4 × 3 | Active threads, run age, model, tool activity and queued work |
+| Needs you | 4 × 3 | Pending approvals, questions, how long they have waited and a review shortcut |
 | Recent chats | 4 × 3 | Up to three recent threads |
-| This week | 4 × 2 | Completed runs over the last seven days, ending today |
+| This week | 4 × 2 | Daily completions for seven days and change from the previous seven |
 | Quick actions | 4 × 2 | New chat, latest thread, usage limits and T3 home |
 | Resume | 2 × 2 | The latest thread |
 | New chat | 1 × 1 | A new T3 Code chat |
@@ -48,7 +52,7 @@ The setup script installs a macOS login agent and configures Tailscale Serve. Ke
 
 ### Tests
 
-The Android tests use Robolectric with fixture data. They cover the gallery, widget layouts, chat links, Live timing, lock and unlock, and timeout handling. The Python test uses a temporary database. Neither suite needs access to a live T3 server.
+The Android tests use Robolectric with fixture data. They cover the gallery, widget layouts, chat links, disconnects, screen lock and 25 simulated hours of heartbeats. The Python tests use a temporary database and check stream framing. The default tests run offline once dependencies are cached. To also test your own Mac connection, run `T3_TEST_DEVICE=1 ./build.sh :app:testDebugUnitTest --rerun-tasks` after installing the bridge.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug
@@ -57,7 +61,7 @@ python3 -B bridge/test_feed.py
 
 ## Privacy and removal
 
-The server binds to loopback. Tailscale Serve authenticates the peer and the bridge checks the account. Keep port 17453 local. The bridge serves the APK and a read-only feed of project and thread titles, IDs, times, states and counts. It excludes prompts, replies, credentials and write operations. Thread titles are visible on the phone's home screen. Day boundaries follow the Mac. Lists exclude deleted or archived chats, side chats and subagents. Completion totals include archived work.
+The server binds to loopback. Tailscale Serve authenticates the peer and the bridge checks the account. Keep port 17453 local. The bridge serves the APK and read-only snapshots and an event stream of project and thread titles, IDs, timing, models, activity categories and counts. It excludes prompts, replies, credentials and write operations. Thread titles are visible on the phone's home screen. Day boundaries follow the Mac. Lists exclude deleted or archived chats, side chats and subagents. Completion totals include archived work.
 
 To stop the private link and feed and disable startup on the Mac, run the following commands.
 

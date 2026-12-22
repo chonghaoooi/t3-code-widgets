@@ -7,4 +7,6 @@
     <string name="desc_actions">Start a chat, resume work, check limits or open T3.</string>
     <string name="desc_resume">Open your latest thread.</string>
     <string name="desc_newchat">Start a new T3 Code chat.</string>
+    <string name="desc_workspace">Priority threads, run counts, weekly activity and a new chat shortcut.</string>
+    <string name="desc_models">Completed runs by model over seven days and median run time.</string>
 </resources>

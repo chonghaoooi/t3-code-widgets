@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="horizontal" android:layout_height="39dp" android:layout_width="match_parent" android:gravity="center_vertical">
+    <TextView style="@style/Hint" android:id="@+id/actionNote" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="6dp"/>
+    <TextView style="@style/Label" android:id="@+id/threadLink" android:background="@drawable/action" android:gravity="center" android:layout_height="32dp" android:paddingHorizontal="12dp" android:textColor="#000000" android:textSize="12sp"/>
+</LinearLayout>

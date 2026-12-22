@@ -2,6 +2,7 @@
     <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:layout_marginEnd="14dp">
         <TextView style="@style/Metric" android:id="@+id/total" android:textColor="#F5F5F5"/>
         <TextView style="@style/Hint" android:text="@string/done" android:layout_marginTop="1dp"/>
+        <TextView style="@style/Hint" android:id="@+id/comparison" android:layout_marginTop="4dp" android:textColor="#BFBFBF"/>
     </LinearLayout>
     <ImageView android:contentDescription="@null" style="@style/Across" android:id="@+id/chart" android:scaleType="fitCenter"/>
 </LinearLayout>

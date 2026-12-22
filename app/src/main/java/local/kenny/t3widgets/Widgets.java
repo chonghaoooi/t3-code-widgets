@@ -11,6 +11,9 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
+import org.json.JSONArray;
+import java.util.List;
+import java.util.ArrayList;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -26,8 +29,10 @@ public abstract class Widgets extends AppWidgetProvider {
     public static final class Actions extends Widgets { public Actions(){super(ACTIONS);} }
     public static final class Resume extends Widgets { public Resume(){super(RESUME);} }
     public static final class NewChat extends Widgets { public NewChat(){super(NEW);} }
+    public static final class Workspace extends Widgets { public Workspace(){super(WORKSPACE);} }
+    public static final class Models extends Widgets { public Models(){super(MODELS);} }
     static final Class<?>[] types={Overview.class,Running.class,Inbox.class,Recent.class,
-                                  Week.class,Actions.class,Resume.class,NewChat.class};
+                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class};
     private static final String SYNC="local.kenny.t3widgets.SYNC";
     private final int kind;
     Widgets(int kind){ this.kind=kind; }
@@ -51,17 +56,18 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     static boolean hasDataWidgets(Context c) {
         AppWidgetManager m=AppWidgetManager.getInstance(c);
-        for(int k=0;k<NEW;k++) if(m.getAppWidgetIds(provider(c,k)).length>0) return true;
+        for(int k=0;k<types.length;k++) if(k!=NEW && m.getAppWidgetIds(provider(c,k)).length>0) return true;
         return false;
     }
     static void updateAll(Context c,Status s) {
         AppWidgetManager m=AppWidgetManager.getInstance(c);
-        for(int k=0;k<NEW;k++) update(c,m,m.getAppWidgetIds(provider(c,k)),k,s);
+        for(int k=0;k<types.length;k++) if(k!=NEW) update(c,m,m.getAppWidgetIds(provider(c,k)),k,s);
     }
     static void update(Context c,AppWidgetManager m,int[] ids,int k, Status s) {
         for(int id:ids) {
             Bundle opts=m.getAppWidgetOptions(id);
-            int height=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,0);
+            boolean landscape=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            int height=opts.getInt(landscape?AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT:AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,0);
             int width=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0);
             m.updateAppWidget(id,render(c,k,s,width,height));
         }
@@ -106,8 +112,10 @@ public abstract class Widgets extends AppWidgetProvider {
         card.setOnClickPendingIntent(R.id.icon,LiveSync.gallery(c));
         card.setTextViewText(R.id.heading,heading);
         String stamp=syncText(s);
+        if(w>0 && w<255 && !s.offline && k!=RESUME && !LiveSync.connected())
+            stamp="";
         card.setTextViewText(R.id.sync,stamp);
-        boolean live=LiveSync.active() && s.data!=null && !s.offline;
+        boolean live=LiveSync.connected() && s.data!=null && !s.offline;
         // Launchers may reapply a new RemoteViews to the previous layout.
         // Reset conditional header values when going offline or leaving Live.
         card.setTextColor(R.id.sync,s.offline?WARNING:MUTED);
@@ -119,8 +127,10 @@ public abstract class Widgets extends AppWidgetProvider {
             if(s.offline) card.setTextViewText(R.id.heading,"Offline");
             if(w>0 && w<142) card.setViewVisibility(R.id.heading,View.INVISIBLE);
         } else if(live && (w==0 || w>=255)) {
+            card.setTextViewText(R.id.sync,"Live");
+            card.setTextColor(R.id.sync,BLUE);
             image(card,R.id.indicator,"dot",BLUE);
-            card.setContentDescription(R.id.indicator,"Live • 10 seconds");
+            card.setContentDescription(R.id.indicator,"Live from your Mac");
             card.setViewVisibility(R.id.indicator,View.VISIBLE);
         } else if(w>0 && w<255 && live) {
             card.setViewVisibility(R.id.sync,View.GONE);
@@ -143,15 +153,20 @@ public abstract class Widgets extends AppWidgetProvider {
                 empty(c,card,s.offline?"Check Tailscale":"Connecting…","Tap to refresh","refresh",MUTED,h);
             }
             card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
+        } else if(k==WORKSPACE) {
+            workspace(c,card,s,w,h);
+        } else if(k==MODELS) {
+            models(c,card,s,w,h);
         } else if (k==OVERVIEW || k==ACTIONS) {
             RemoteViews strip=layout(c,R.layout.strip);
             strip.removeAllViews(R.id.strip);
             if(k==OVERVIEW) {
-                cell(c,strip,"Running",s.count("running"),null,WHITE,destination(s,"running"),w,h);
+                int metricHeight=h>=134?h-29:h;
+                cell(c,strip,"Running",s.count("running"),null,WHITE,destination(s,"running"),w,metricHeight);
                 strip.addView(R.id.strip,layout(c,R.layout.rule));
-                cell(c,strip,"Needs you",s.count("inbox"),null,WHITE,destination(s,"inbox"),w,h);
+                cell(c,strip,"Needs you",s.count("inbox"),null,WHITE,destination(s,"inbox"),w,metricHeight);
                 strip.addView(R.id.strip,layout(c,R.layout.rule));
-                cell(c,strip,"Done today",s.days()[6],null,WHITE,OpenT3.HOME,w,h);
+                cell(c,strip,"Done today",s.days()[6],null,WHITE,OpenT3.HOME,w,metricHeight);
             } else {
                 cell(c,strip,"New",0,"plus",BLACK,OpenT3.NEW_CHAT,w,h);
                 cell(c,strip,"Resume",0,"resume",WHITE,destination(s,"recent"),w,h);
@@ -159,6 +174,10 @@ public abstract class Widgets extends AppWidgetProvider {
                 cell(c,strip,"Open T3",0,"home",WHITE,OpenT3.HOME,w,h);
             }
             card.addView(R.id.body,strip);
+            if(h>=(k==ACTIONS?143:134) && s.data!=null) {
+                JSONObject first=k==ACTIONS?s.item("recent",0):priorities(s,1).stream().findFirst().orElse(null);
+                if(first!=null) priority(c,card,s,first,k==ACTIONS);
+            }
         } else if(k==WEEK) {
             RemoteViews week=layout(c,R.layout.week);
             int[] days=s.days();
@@ -166,6 +185,9 @@ public abstract class Widgets extends AppWidgetProvider {
             StringBuilder desc=new StringBuilder("Completed runs, oldest to today");
             for(int day:days){total+=day;desc.append(", ").append(day);}
             week.setTextViewText(R.id.total,String.valueOf(total));
+            if(h>0 && h<126) week.setViewVisibility(R.id.comparison,View.GONE);
+            else week.setTextViewText(R.id.comparison,change(s,total));
+            if(h>0 && h<114) week.setTextViewTextSize(R.id.total,android.util.TypedValue.COMPLEX_UNIT_SP,24);
             week.setImageViewBitmap(R.id.chart,chart(days,s.data.optInt("weekday")));
             week.setContentDescription(R.id.chart,desc.toString());
             card.addView(R.id.body,week);
@@ -173,7 +195,12 @@ public abstract class Widgets extends AppWidgetProvider {
             RemoteViews body=layout(c,R.layout.resume);
             JSONObject r=s.item("recent",0);
             body.setTextViewText(R.id.latest,r==null?"Start a chat":r.optString("title"));
-            body.setTextViewText(R.id.latestMeta,r==null?"T3 Code":r.optString("project"));
+            body.setTextViewText(R.id.latestMeta,r==null?"T3 Code":describe(r));
+            if(r!=null && (h==0 || h>=137)) {
+                body.setViewVisibility(R.id.latestState,View.VISIBLE);
+                body.setTextViewText(R.id.latestState,label(r)+"  ·  "+stamp(r));
+                body.setTextColor(R.id.latestState,tint(r));
+            }
             compactResume(body,h);
             if(r==null) click(c,card,R.id.card,OpenT3.NEW_CHAT);
             card.addView(R.id.body,body);
@@ -181,35 +208,30 @@ public abstract class Widgets extends AppWidgetProvider {
             String group=k==RUNNING?"running":k==INBOX?"inbox":"recent";
             if(s.count(group)==0) {
                 String text=k==INBOX?"All caught up":k==RUNNING?"No threads running":"No recent chats";
-                empty(c,card,text,k==INBOX?"No pending requests":"Tap to start a chat",k==INBOX?"check":"plus",MUTED,h);
+                String detail=k==INBOX?s.count("running")+" running  ·  "+s.days()[6]+" completed today":"Tap to start a chat";
+                empty(c,card,text,detail,k==INBOX?"check":"plus",MUTED,h);
                 if(k!=INBOX) click(c,card,R.id.card,OpenT3.NEW_CHAT);
             } else {
-                int limit=h<=0?3:Math.max(1,Math.min(3,(h-48)/40));
-                for(int i=0;i<limit;i++){
-                    JSONObject r=s.item(group,i);
-                    if(r==null) break;
-                    if(i>0) card.addView(R.id.body,layout(c,R.layout.divider));
-                    RemoteViews row=layout(c,R.layout.row);
-                    String state=r.optString("state");
-                    int color;
-                    switch(state) {
-                        case "Running":case "Starting":case "Preparing":case "Queued": color=BLUE; break;
-                        case "Question":case "Approval":case "Waiting": color=WARNING; break;
-                        case "Failed": color=ERROR; break;
-                        default:color=FAINT;
-                    }
-                    image(row,R.id.dot,"dot",color);
-                    image(row,R.id.chevron,"right",FAINT);
-                    row.setTextViewText(R.id.title,r.optString("title"));
-                    row.setTextViewText(R.id.meta,state+"  ·  "+r.optString("project"));
-                    row.setTextViewText(R.id.stamp,age(r.optString("changed")));
-                    click(c,row,R.id.row,OpenT3.thread(s.data,r));
-                    card.addView(R.id.body,row);
+                int available=h<=0?152:h-51;
+                int limit=Math.max(1,Math.min(3,available/40));
+                List<JSONObject> rows=new ArrayList<>();
+                for(int i=0;i<limit && s.item(group,i)!=null;i++) rows.add(s.item(group,i));
+                boolean single=rows.size()==1 && available>=122;
+                rows(c,card,s,rows,available-(single?39:0),w);
+                if(single) {
+                    JSONObject r=rows.get(0);
+                    RemoteViews action=layout(c,R.layout.thread_action);
+                    action.setTextViewText(R.id.actionNote,s.days()[6]+" completed today");
+                    String text=k==INBOX?("Question".equals(r.optString("state"))?"Reply":"Review request"):"Open thread";
+                    action.setTextViewText(R.id.threadLink,text+"  ↗");
+                    click(c,action,R.id.threadLink,OpenT3.thread(s.data,r));
+                    card.addView(R.id.body,action);
                 }
             }
         }
         return card;
     }
+
     private static void compactResume(RemoteViews body,int height) {
         if(height>0 && height<118) body.setViewVisibility(R.id.latestMeta,View.GONE);
     }
@@ -236,5 +258,182 @@ public abstract class Widgets extends AppWidgetProvider {
         body.setTextViewText(R.id.emptyTitle,title);
         body.setTextViewText(R.id.emptyDetail,detail);
         card.addView(R.id.body,body);
+    }
+
+    private static int weekly(Status s) {
+        int total=0;
+        for(int count:s.days()) total+=count;
+        return total;
+    }
+    private static String change(Status s,int total) {
+        if(!s.data.has("previous")) return "";
+        int delta=total-s.data.optInt("previous");
+        return delta==0?"No change":(delta>0?"+":"")+delta+" vs prior 7d";
+    }
+    static String modelName(String name) {
+        if(name==null || name.isEmpty() || "default".equalsIgnoreCase(name)) return "";
+        String id=name.substring(name.lastIndexOf('/')+1);
+        if(id.startsWith("gpt-") && id.length()>4) {
+            int separator=id.indexOf('-',4);
+            return "GPT-"+(separator<0?id.substring(4):id.substring(4,separator));
+        }
+        if(id.startsWith("claude-")) {
+            String[] parts=id.substring(7).split("-");
+            if(parts.length>=3 && !parts[0].isEmpty())
+                return Character.toUpperCase(parts[0].charAt(0))+parts[0].substring(1)+" "+parts[1]+"."+parts[2];
+        }
+        return id;
+    }
+    private static String duration(long seconds) {
+        if(seconds<60) return seconds+"s";
+        if(seconds<3600) return seconds/60+"m"+(seconds%60==0?"":" "+seconds%60+"s");
+        return seconds/3600+"h "+(seconds/60)%60+"m";
+    }
+    private static String stamp(JSONObject r) {
+        if(r.has("waiting")) {
+            String elapsed=age(r.optString("waiting"));
+            return "now".equals(elapsed)?"just now":elapsed+" wait";
+        }
+        if(!r.has("ended") && r.has("started")) return age(r.optString("started"));
+        return age(r.optString("ended",r.optString("changed")));
+    }
+    private static String describe(JSONObject r) {
+        String model=modelName(r.optString("model"));
+        return r.optString("project")+(model.isEmpty()?"":"  ·  "+model);
+    }
+    private static String label(JSONObject r) {
+        String state=r.optString("state");
+        if("Running".equals(state) && !r.optString("phase").isEmpty()) return r.optString("phase");
+        return "Completed".equals(state)?"Done":state;
+    }
+    private static int tint(JSONObject r) {
+        switch(r.optString("state")) {
+            case "Running":case "Starting":case "Preparing":case "Queued": return BLUE;
+            case "Question":case "Approval":case "Waiting": return WARNING;
+            case "Failed":return ERROR;
+            default:return MUTED;
+        }
+    }
+    static List<JSONObject> priorities(Status s,int limit) {
+        List<JSONObject> result=new ArrayList<>();
+        java.util.Set<String> seen=new java.util.HashSet<>();
+        for(String key:new String[]{"inbox","running","recent"}) {
+            for(int i=0;i<3 && result.size()<limit;i++) {
+                JSONObject r=s.item(key,i);
+                if(r!=null && seen.add(r.optString("id"))) result.add(r);
+            }
+        }
+        return result;
+    }
+    private static void priority(Context c,RemoteViews card,Status s,JSONObject r,boolean shortcut) {
+        RemoteViews v=layout(c,R.layout.priority);
+        image(v,R.id.dot,"dot",tint(r));
+        image(v,R.id.chevron,"right",FAINT);
+        v.setTextViewText(R.id.reason,shortcut?"Latest":label(r));
+        v.setTextColor(R.id.reason,shortcut?MUTED:tint(r));
+        v.setTextViewText(R.id.title,r.optString("title"));
+        click(c,v,R.id.priority,OpenT3.thread(s.data,r));
+        card.addView(R.id.body,v);
+    }
+    private static void rows(Context c,RemoteViews card,Status s,List<JSONObject> items,int available,int width) {
+        if(items.isEmpty()) return;
+        int height=available/items.size();
+        int i=0;
+        for(JSONObject r:items) {
+            if(i++>0) card.addView(R.id.body,layout(c,R.layout.divider));
+            RemoteViews row=layout(c,R.layout.row);
+            int color=tint(r);
+            image(row,R.id.dot,"dot",color);
+            row.setTextViewText(R.id.title,r.optString("title"));
+            row.setTextViewText(R.id.stamp,stamp(r));
+            row.setTextViewText(R.id.rowState,label(r));
+            row.setTextColor(R.id.rowState,color);
+            String info=describe(r);
+            String tools=r.optInt("tools")+(r.optInt("tools")==1?" tool call":" tool calls");
+            if(height>=68 && r.has("tools")) {
+                row.setViewVisibility(R.id.extra,View.VISIBLE);
+                String extra=tools;
+                try {
+                    if(r.has("ended") && r.has("started")) {
+                        long span=Instant.parse(r.getString("ended")).getEpochSecond()-Instant.parse(r.getString("started")).getEpochSecond();
+                        if(span>=0) extra+="  ·  "+duration(span)+" runtime";
+                    }
+                } catch(DateTimeParseException | org.json.JSONException ignored) {}
+                row.setTextViewText(R.id.extra,extra);
+            } else if(r.optInt("tools")>0 && width>=290) {
+                info+="  ·  "+r.optInt("tools")+(r.optInt("tools")==1?" call":" calls");
+            }
+            if(height>=91) row.setInt(R.id.title,"setMaxLines",2);
+            row.setTextViewText(R.id.meta,info);
+            click(c,row,R.id.row,OpenT3.thread(s.data,r));
+            card.addView(R.id.body,row);
+        }
+    }
+    private static void workspace(Context c,RemoteViews card,Status s,int w,int h) {
+        if(h==0) h=316;
+        RemoteViews bar=layout(c,R.layout.metrics);
+        bar.removeAllViews(R.id.strip);
+        boolean narrow=w>0 && w<290;
+        cell(c,bar,narrow?"Active":"Running",s.count("running"),null,WHITE,destination(s,"running"),w,100);
+        bar.addView(R.id.strip,layout(c,R.layout.rule));
+        cell(c,bar,narrow?"Inbox":"Needs you",s.count("inbox"),null,s.count("inbox")>0?WARNING:WHITE,destination(s,"inbox"),w,100);
+        bar.addView(R.id.strip,layout(c,R.layout.rule));
+        cell(c,bar,narrow?"Done":"Done today",s.days()[6],null,WHITE,OpenT3.HOME,w,100);
+        if(!narrow && s.data.has("failedToday")) {
+            bar.addView(R.id.strip,layout(c,R.layout.rule));
+            int failed=s.data.optInt("failedToday");
+            cell(c,bar,"Failed",failed,null,failed>0?ERROR:WHITE,OpenT3.HOME,w,100);
+        }
+        card.addView(R.id.body,bar);
+        boolean footer=h>=226;
+        int space=h-51-64-(footer?42:0);
+        int limit=Math.max(1,Math.min(3,space/43));
+        List<JSONObject> items=priorities(s,limit);
+        if(items.isEmpty()) {
+            RemoteViews note=layout(c,R.layout.note);
+            note.setTextViewText(R.id.note,"No recent threads");
+            card.addView(R.id.body,note);
+        } else rows(c,card,s,items,space,w);
+        if(footer) {
+            RemoteViews bottom=layout(c,R.layout.bottom);
+            int total=weekly(s);
+            bottom.setTextViewText(R.id.weekCount,total+(total==1?" run done":" runs done"));
+            bottom.setImageViewBitmap(R.id.miniChart,trend(s.days()));
+            bottom.setContentDescription(R.id.miniChart,"Daily completions "+java.util.Arrays.toString(s.days()));
+            if(w>0 && w<265) bottom.setViewVisibility(R.id.miniChart,View.GONE);
+            click(c,bottom,R.id.create,OpenT3.NEW_CHAT);
+            card.addView(R.id.body,bottom);
+        }
+    }
+    private static void models(Context c,RemoteViews card,Status s,int w,int h) {
+        int total=weekly(s);
+        JSONArray models=s.data.optJSONArray("models");
+        if(models==null || total==0 || models.length()==0) {
+            empty(c,card,models==null?"Update the Mac feed":"No completed runs","Last 7 days","limits",MUTED,h);
+        } else {
+            int limit=Math.max(1,Math.min(models.length(),((h==0?204:h)-76)/37));
+            for(int i=0;i<limit;i++) {
+                JSONObject model=models.optJSONObject(i);
+                if(model==null) continue;
+                String id=model.optString("model");
+                String name=modelName(id);
+                if(id.startsWith("gpt-") && id.indexOf('-',4)>0) {
+                    String variant=id.substring(id.indexOf('-',4)+1);
+                    if(!variant.isEmpty()) name+=" "+Character.toUpperCase(variant.charAt(0))+variant.substring(1);
+                }
+                int count=model.optInt("runs");
+                RemoteViews v=layout(c,R.layout.model);
+                v.setTextViewText(R.id.model,name.isEmpty()?"Default":name);
+                v.setTextViewText(R.id.modelRuns,count+"  ·  "+Math.round(100f*count/total)+"%");
+                v.setImageViewBitmap(R.id.modelShare,share(count,total,i==0?BLUE:i==1?WHITE:MUTED));
+                card.addView(R.id.body,v);
+            }
+            RemoteViews note=layout(c,R.layout.note);
+            String summary=total+" completed in 7d";
+            if(w>=290 && !s.data.isNull("medianSeconds")) summary+="   ·   "+duration(s.data.optLong("medianSeconds"))+" median";
+            note.setTextViewText(R.id.note,summary);
+            card.addView(R.id.body,note);
+        }
+        click(c,card,R.id.card,OpenT3.LIMITS);
     }
 }
