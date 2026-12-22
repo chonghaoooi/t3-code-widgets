@@ -17,7 +17,7 @@ import javax.net.ssl.HttpsURLConnection;
 /** One encrypted event stream to the user's own T3 machine over the system VPN. */
 final class DeviceStream {
     interface Listener {
-        void receive(String snapshot); // Null denotes an authenticated heartbeat.
+        void receive(String snapshot);
         void disconnected();
     }
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -40,18 +40,20 @@ final class DeviceStream {
             socket=c;
             if(closed) return;
             c.setConnectTimeout(7000);
-            c.setReadTimeout(38000);
+            c.setReadTimeout(120000); // 90-second idle heartbeat plus network jitter.
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
             c.setRequestProperty("Accept","text/event-stream");
             c.setRequestProperty("Accept-Encoding","identity");
             c.setRequestProperty("X-T3-Widgets","1");
+            c.setRequestProperty("X-T3-Stream","efficient");
             if(c.getResponseCode()!=200 || !"text/event-stream".equals(c.getContentType()))
                 throw new IOException("Mac stream unavailable");
             try(InputStream input=new BufferedInputStream(c.getInputStream())) {
                 while(!closed) {
                     String data=readEvent(input);
-                    if(data!=null) Status.parse(data);
+                    if(data==null) continue; // Keepalives need no work on the UI thread.
+                    Status.decode(data);
                     main.post(()->{ if(!closed) listener.receive(data); });
                 }
             }

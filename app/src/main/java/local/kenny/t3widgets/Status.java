@@ -70,10 +70,21 @@ final class Status {
     static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences("snapshot", Context.MODE_PRIVATE);
     }
+    // The stream validates on its worker thread. Reuse the read-only result
+    // for cache lookups, clock ticks and all widget instances.
+    private static String decodedBody;
+    private static JSONObject decoded;
+    static synchronized JSONObject decode(String body) throws JSONException {
+        if(!body.equals(decodedBody)) {
+            decoded=parse(body);
+            decodedBody=body;
+        }
+        return decoded;
+    }
     static Status cached(Context ctx) {
         SharedPreferences p=prefs(ctx);
         JSONObject data=null;
-        try { data=parse(p.getString("json","")); } catch(JSONException ignored) { }
+        try { data=decode(p.getString("json","")); } catch(JSONException ignored) { }
         return new Status(data, p.getLong("at",0),p.getBoolean("failed",false));
     }
     private static String fetch() throws IOException, JSONException {
@@ -93,7 +104,7 @@ final class Status {
                     if(out.size()>65536) throw new IOException("Oversized snapshot");
                 }
                 String body=new String(out.toByteArray(),StandardCharsets.UTF_8);
-                parse(body);
+                decode(body);
                 return body;
             }
         } finally { con.disconnect(); }
@@ -117,8 +128,12 @@ final class Status {
     private static long revision;
     static void accept(Context c,String data) {
         revision++;
-        prefs(c).edit().putString("json",data).putLong("at",System.currentTimeMillis())
-                .putBoolean("failed",false).apply();
+        SharedPreferences p=prefs(c);
+        long now=System.currentTimeMillis();
+        if(!LiveSync.connected() || p.getBoolean("failed",false) || !data.equals(p.getString("json",null))
+                || now-p.getLong("at",0)>=60000) {
+            p.edit().putString("json",data).putLong("at",now).putBoolean("failed",false).apply();
+        }
         publish(c);
     }
     static void disconnected(Context c) {

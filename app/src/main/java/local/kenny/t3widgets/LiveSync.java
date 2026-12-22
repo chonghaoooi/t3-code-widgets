@@ -1,5 +1,6 @@
 package local.kenny.t3widgets;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -12,30 +13,31 @@ import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.NetworkRequest;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.SystemClock;
+import android.os.PowerManager;
 
-/** Maintains a single connection to the physical Mac for all pinned widgets. */
+/** Shares one Mac connection while the phone is interactive and unlocked. */
 public class LiveSync extends Service implements DeviceStream.Listener {
     private static final String CHANNEL="widget_updates";
     private static final String STOP="local.kenny.t3widgets.PAUSE";
     private static final int NOTICE=10;
-    private static boolean active, connected;
+    private static LiveSync instance;
+    private boolean connected, awake;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable retry=this::connect;
-    private final Runnable check=this::checkSession;
-    private long lastPacket, lastDraw, delay=2000;
+    private final Runnable tick=this::updateAges;
+    private final Runnable check=this::checkConsumers;
+    private long delay=2000;
     private DeviceStream stream;
-    private boolean registered, requested, watching;
+    private boolean registered;
+    private ConnectivityManager.NetworkCallback routes;
     private ConnectivityManager connectivity;
 
-    static boolean active() { return active; }
-    static boolean connected() { return active && connected; }
+    static boolean active() { return instance!=null; }
+    static boolean connected() { return active() && instance.connected; }
     static boolean enabled(Context c) { return Status.prefs(c).getBoolean("live",true); }
     static void setEnabled(Context c,boolean on) {
         Status.prefs(c).edit().putBoolean("live",on).apply();
@@ -43,15 +45,15 @@ public class LiveSync extends Service implements DeviceStream.Listener {
     }
     static boolean startIfEnabled(Context c) {
         if(!enabled(c)) return false;
-        if(active) return true;
+        if(active()) return true;
         try { return c.startForegroundService(new Intent(c,LiveSync.class))!=null; }
         catch(IllegalStateException | SecurityException ex) { return false; }
     }
     public static final class Restore extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent i) {
             if((Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) ||
-                    Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) && Widgets.hasDataWidgets(c))
-                startIfEnabled(c);
+                    Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) && Widgets.hasDataWidgets(c)
+                    && !startIfEnabled(c)) RefreshJob.configure(c);
         }
     }
 
@@ -66,7 +68,7 @@ public class LiveSync extends Service implements DeviceStream.Listener {
         PendingIntent pause=PendingIntent.getService(this,0,
                 new Intent(this,LiveSync.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.t3)
-                .setContentTitle("T3 Widgets").setContentText("Monitoring your Mac over Tailscale")
+                .setContentTitle("T3 Widgets").setContentText("Updates while your phone is unlocked")
                 .setContentIntent(gallery(this)).setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(new Notification.Action.Builder(null,"Turn off",pause).build()).build();
@@ -74,7 +76,7 @@ public class LiveSync extends Service implements DeviceStream.Listener {
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         if(intent!=null && STOP.equals(intent.getAction())) setEnabled(this,false);
         if(!enabled(this)) { stopSelf(); return START_NOT_STICKY; }
-        if(active) return START_STICKY;
+        if(active()) return START_STICKY;
         try {
             if(Build.VERSION.SDK_INT>=29)
                 startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
@@ -83,106 +85,132 @@ public class LiveSync extends Service implements DeviceStream.Listener {
             stopSelf();
             return START_NOT_STICKY;
         }
-        active=true;
+        instance=this;
+        Widgets.resetSession();
+        RefreshJob.configure(this);
         IntentFilter filter=new IntentFilter(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_SCREEN_ON);
-        if(Build.VERSION.SDK_INT>=33) registerReceiver(wake,filter,Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(wake,filter);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        if(Build.VERSION.SDK_INT>=33) registerReceiver(display,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(display,filter);
         registered=true;
-        watchNetwork();
-        connect();
-        main.postDelayed(check,30000);
+        consumersChanged();
+        if(unlocked(this)) resumeUpdates();
         return START_STICKY;
     }
 
-    // Request an Internet bearer for the Mac session. This request is never
-    // used to bind sockets. HTTPS must follow the user's normal Tailscale route.
-    private final ConnectivityManager.NetworkCallback bearer=new ConnectivityManager.NetworkCallback(){};
-    private final ConnectivityManager.NetworkCallback routes=new ConnectivityManager.NetworkCallback(){
-        private Network previous;
-        @Override public void onAvailable(Network network) {
-            if(previous!=null && !previous.equals(network)) restart();
-            previous=network;
-        }
-        @Override public void onLost(Network network) {
-            if(network.equals(previous)) restart();
+    static boolean unlocked(Context c) {
+        return c.getSystemService(PowerManager.class).isInteractive()
+                && !c.getSystemService(KeyguardManager.class).isKeyguardLocked();
+    }
+    private final BroadcastReceiver display=new BroadcastReceiver() {
+        @Override public void onReceive(Context c,Intent i) {
+            if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())) pauseUpdates();
+            else if(unlocked(c)) resumeUpdates();
         }
     };
+    private void resumeUpdates() {
+        if(awake || instance!=this || !enabled(this)) return;
+        awake=true;
+        delay=2000;
+        watchNetwork();
+        connect();
+    }
+    private void pauseUpdates() {
+        awake=false;
+        closeStream();
+        if(routes!=null) {
+            connectivity.unregisterNetworkCallback(routes);
+            routes=null;
+        }
+    }
+
+    // Watch Android's chosen route without asking it to keep a radio active.
     void watchNetwork() {
         connectivity=getSystemService(ConnectivityManager.class);
-        try {
-            connectivity.registerDefaultNetworkCallback(routes,main);
-            watching=true;
-            NetworkRequest request=new NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build();
-            connectivity.requestNetwork(request,bearer,main);
-            requested=true;
-        } catch(SecurityException | IllegalArgumentException | IllegalStateException ignored) {
-            // Default routing and stream-level reconnects are still available.
+        routes=new ConnectivityManager.NetworkCallback(){
+            private Network current;
+            @Override public void onAvailable(Network network) {
+                if(this!=routes || !awake) return;
+                if(current!=null && !network.equals(current)) closeStream();
+                current=network;
+                if(stream==null) {
+                    delay=2000;
+                    main.removeCallbacks(retry);
+                    connect();
+                }
+            }
+            @Override public void onLost(Network network) {
+                if(this!=routes || !awake || !network.equals(current)) return;
+                current=null;
+                closeStream();
+                Status.disconnected(LiveSync.this);
+                // Android will call onAvailable when there is a route again.
+            }
+        };
+        try { connectivity.registerDefaultNetworkCallback(routes,main); }
+        catch(SecurityException | IllegalArgumentException | IllegalStateException ignored) {
+            routes=null; // Fall back to stream errors and bounded retries.
         }
     }
-    private final BroadcastReceiver wake=new BroadcastReceiver() {
-        @Override public void onReceive(Context c,Intent i) {
-            if(!active) return;
-            if(!connected || SystemClock.elapsedRealtime()-lastPacket>35000) restart();
-            else Status.publish(c);
-        }
-    };
-    private void checkSession() {
-        if(!active) return;
-        if(!enabled(this) || (!Status.galleryVisible() && !Widgets.hasDataWidgets(this))) {
-            stopSelf();
-            return;
-        }
-        long now=SystemClock.elapsedRealtime();
-        if(stream!=null && now-lastPacket>45000) restart();
-        else if(connected && now-lastDraw>=55000) { Status.publish(this); lastDraw=now; }
-        main.postDelayed(check,30000);
+    // Called when the gallery closes or the last widget of a type goes away.
+    // Leave enough time for a launcher to finish pinning a new widget.
+    static void consumersChanged() {
+        if(!active()) return;
+        instance.main.removeCallbacks(instance.check);
+        instance.main.postDelayed(instance.check,30000);
+        if(connected()) instance.scheduleClock();
     }
-    private void restart() {
-        if(!active) return;
-        closeStream();
-        main.removeCallbacks(retry);
-        main.postDelayed(retry,400);
+    private void checkConsumers() {
+        if(!enabled(this) || (!Status.galleryVisible() && !Widgets.hasDataWidgets(this))) stopSelf();
+    }
+    private void updateAges() {
+        if(!awake || !connected) return;
+        Status.publish(this);
+        scheduleClock();
+    }
+    private void scheduleClock() {
+        main.removeCallbacks(tick);
+        if(Widgets.needsClock(this)) main.postDelayed(tick,60000);
     }
     private void closeStream() {
+        main.removeCallbacks(retry);
+        main.removeCallbacks(tick);
         if(stream!=null) stream.close();
         stream=null;
         connected=false;
     }
     void openStream(DeviceStream transport) { transport.open(); }
     private void connect() {
-        if(!active || !enabled(this) || stream!=null) return;
-        lastPacket=SystemClock.elapsedRealtime();
+        if(!awake || !enabled(this) || stream!=null) return;
+        if(routes!=null && connectivity.getActiveNetwork()==null) {
+            Status.disconnected(this);
+            return;
+        }
         stream=new DeviceStream(this);
         openStream(stream);
     }
     @Override public void receive(String data) {
-        if(!active || stream==null || !enabled(this)) return;
-        lastPacket=SystemClock.elapsedRealtime();
-        if(data==null) return;
+        if(!awake || stream==null || !enabled(this) || data==null) return;
         delay=2000;
         connected=true;
-        lastDraw=lastPacket;
         Status.accept(this,data);
+        scheduleClock();
     }
     @Override public void disconnected() {
-        if(!active) return;
+        if(!awake || stream==null) return;
         closeStream();
         Status.disconnected(this);
-        main.removeCallbacks(retry);
         main.postDelayed(retry,delay);
-        delay=Math.min(60000,delay*2);
+        delay=Math.min(300000,delay*2);
     }
     @Override public void onDestroy() {
-        active=false;
-        closeStream();
+        if(instance==this) instance=null;
+        pauseUpdates();
         main.removeCallbacksAndMessages(null);
-        if(registered) unregisterReceiver(wake);
-        if(requested) connectivity.unregisterNetworkCallback(bearer);
-        if(watching) connectivity.unregisterNetworkCallback(routes);
+        if(registered) unregisterReceiver(display);
         stopForeground(STOP_FOREGROUND_REMOVE);
+        RefreshJob.configure(this);
         Status.publish(getApplicationContext());
         super.onDestroy();
     }

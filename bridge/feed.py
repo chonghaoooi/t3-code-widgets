@@ -178,17 +178,29 @@ def snapshot(data=DATA):
 def encode(status):
     return json.dumps(status,separators=(',',':'),ensure_ascii=False).encode()
 
-def changes(read=snapshot, interval=2, heartbeat=20):
-    # Only the Mac checks the database. Unchanged snapshots require no data
-    # transfer beyond the keepalive, including when the phone is locked.
-    last=None
-    deadline=0
+def activity_key(status):
+    # Streaming text changes updated_at constantly, even when the widget
+    # still reads "now". Preserve row order and all non-timestamp fields.
+    key=status.copy()
+    for group in ('recentThreads','recent','running','inbox'):
+        if group in status:
+            key[group]=[{k:v for k,v in row.items() if k!='changed'} for row in status[group]]
+    return key
+
+def changes(read=snapshot, interval=2, heartbeat=20, efficient=False):
+    last=sent=None
+    deadline=next_clock=0
     while True:
-        current=encode(read())
+        current=read()
+        key=activity_key(current) if efficient else current
         now=time.monotonic()
-        if current!=last or now>=deadline:
-            yield b'data: '+current+b'\n\n' if current!=last else b': alive\n\n'
-            last=current
+        if key!=last or (now>=next_clock and current!=sent):
+            yield b'data: '+encode(current)+b'\n\n'
+            last,sent=key,current
+            next_clock=now+60
+            deadline=now+heartbeat
+        elif now>=deadline:
+            yield b': alive\n\n'
             deadline=now+heartbeat
         time.sleep(interval)
 
@@ -224,7 +236,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.command=="HEAD":
             return
         try:
-            for event in changes():
+            # Older APKs have a 38-second read timeout.
+            efficient=self.headers.get("X-T3-Stream")=="efficient"
+            events=changes(interval=5,heartbeat=90,efficient=True) if efficient else changes()
+            for event in events:
                 self.wfile.write(event)
                 self.wfile.flush()
         except (OSError,ValueError,sqlite3.Error):

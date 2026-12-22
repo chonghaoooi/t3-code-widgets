@@ -18,11 +18,13 @@ Android 8 or later is required. Android may ask you to allow your browser to ins
 
 ### Live updates
 
-Live starts when you open the gallery. One persistent HTTPS event stream connects the phone to your Mac over Tailscale. The Mac checks T3 every two seconds and sends changes to all widgets through that connection. A heartbeat every 20 seconds helps the phone detect an interrupted connection. A blue **Live** indicator means the app has received data from the stream. The refresh arrow also works on demand.
+Live starts when you open the gallery. While the phone is unlocked, all widgets share one HTTPS stream to your Mac over Tailscale. The Mac checks T3 every five seconds and sends changes. When only a thread timestamp changes, the Mac sends at most one such update per minute. Idle connections use a heartbeat every 90 seconds. The refresh arrow works on demand.
 
-The app uses Android’s [connected device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) to maintain the connection to the Mac. The six-hour background data sync timer does not apply to this service. The network permissions let Android keep an Internet connection available and signal route changes. All requests use normal system routing through Tailscale.
+Turning the screen off closes the stream, stops retries and pauses relative time updates. The last snapshot stays on the home screen. Unlocking requests a fresh snapshot, so changes made while locked appear together. Widgets reuse cached data and skip redraws when their displayed values and tap destinations are unchanged.
 
-Live retries after disconnection and checks the link on wake. It can resume after reboot and package updates when Live is enabled and a data widget is pinned. Deep sleep, battery restrictions, force-stop, network loss or a sleeping Mac can interrupt updates. Tap the T3 mark to reopen the gallery if needed. Turn off Live to use the standard Android refresh schedule of about 30 minutes.
+Android’s [connected device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) lets Live resume on unlock without the six-hour data sync limit. Its notification stays visible while Live is enabled. The service observes the default network passively and uses normal system routing through Tailscale. Live retries after disconnection and can resume after reboot and package updates when a data widget is pinned. Battery restrictions, force-stop, network loss or a sleeping Mac can interrupt updates. Tap the T3 mark to reopen the gallery if needed.
+
+For the lowest update frequency, turn off **Live updates**. All pinned data widgets then share one network-dependent Android job scheduled about every 30 minutes. Android can defer this job to save power. The static **New chat** shortcut needs no background work.
 
 | Widget | Size | What it shows or opens |
 | --- | --- | --- |
@@ -57,7 +59,7 @@ The setup script installs a macOS login agent and configures Tailscale Serve. Ke
 
 ### Tests
 
-The Android tests use Robolectric with fixture data. They cover the gallery, widget layouts, chat links, disconnects, screen lock and 25 simulated hours of heartbeats. The Python tests use a temporary database and check stream framing. The default tests run offline once dependencies are cached. To also test your own Mac connection, run `T3_TEST_DEVICE=1 ./build.sh :app:testDebugUnitTest --rerun-tasks` after installing the bridge.
+The Android tests use Robolectric with fixture data. They cover rendering, tap destinations, one shared job, reconnects, 25 simulated hours of Live and eight hours of screen-off inactivity. The Python tests check status selection, stream framing, timestamp batching and heartbeat frequency. The default tests run offline once dependencies are cached. To also test connecting and reconnecting to your own Mac, run `T3_TEST_DEVICE=1 ./build.sh :app:testDebugUnitTest --rerun-tasks` after installing the bridge.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug

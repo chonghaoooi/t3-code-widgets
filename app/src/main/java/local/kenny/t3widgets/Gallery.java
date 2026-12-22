@@ -20,6 +20,7 @@ import android.widget.TextView;
 
 public final class Gallery extends Activity implements Status.Listener {
     private final FrameLayout[] slots=new FrameLayout[names.length];
+    private final android.util.SparseArray<java.util.List<Object>> previews=new android.util.SparseArray<>();
     private TextView connection, open, sync, detail;
     private Switch live;
     private boolean busy;
@@ -85,7 +86,7 @@ public final class Gallery extends Activity implements Status.Listener {
         LinearLayout caption=line(panel,false,0);
         caption.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         text(caption,"Live updates",16,WHITE,true,false);
-        detail=text(caption,"Continuous connection to your Mac",13,MUTED,false,false);
+        detail=text(caption,"Pauses while locked",13,MUTED,false,false);
         detail.setPadding(0,dp(3),0,0);
         live=new Switch(this);
         live.setContentDescription("Live updates from your Mac");
@@ -119,7 +120,7 @@ public final class Gallery extends Activity implements Status.Listener {
             button(section,"＋ Add",v->pin(k)).setContentDescription("Add "+names[k]);
         }
         TextView foot=text(line(root,false,28),
-                "Keep Tailscale connected and your Mac awake. Live reconnects after network changes and restarts. If Android stops it, tap the T3 mark to reopen. Thread titles appear on the home screen.",
+                "Keep Tailscale connected and your Mac awake. Live pauses when the screen turns off and catches up on unlock. If Android stops it, tap the T3 mark to reopen. Thread titles appear on the home screen.",
                 13,MUTED,false,false);
         foot.setLineSpacing(dp(3),1);
         setContentView(scroll);
@@ -128,20 +129,20 @@ public final class Gallery extends Activity implements Status.Listener {
     @Override protected void onStart(){
         super.onStart();
         Status.subscribe(this);
-        // The static launcher tile only needs a redraw after upgrading.
-        AppWidgetManager m=AppWidgetManager.getInstance(this);
-        Widgets.update(this,m,m.getAppWidgetIds(Widgets.provider(this,NEW)),NEW,Status.cached(this));
+        LiveSync.consumersChanged();
         open.setText(OpenT3.installed(this)==null?"Get T3 Code  ↗":"Open T3 Code  ↗");
         startSession();
     }
     @Override protected void onStop(){
         Status.unsubscribe(this);
+        LiveSync.consumersChanged();
         super.onStop();
     }
     private void startSession() {
         boolean alreadyRunning=LiveSync.active();
         boolean started=LiveSync.startIfEnabled(this);
-        if(!started || alreadyRunning) reload();
+        if(!started) reload();
+        else if(alreadyRunning) show(Status.cached(this));
         if(!started && LiveSync.enabled(this)) detail.setText("Live paused by Android. Reopen to retry.");
     }
     private void reload() {
@@ -161,12 +162,14 @@ public final class Gallery extends Activity implements Status.Listener {
         if(isFinishing() || isDestroyed()) return;
         live.setChecked(LiveSync.enabled(this));
         detail.setText(!live.isChecked()?"Standard refresh · About 30 minutes":
-                LiveSync.connected()?"Connected to your Mac":s.offline?"Reconnecting to your Mac…":"Continuous connection to your Mac");
+                LiveSync.connected()?"Connected · Pauses while locked":s.offline?"Reconnecting to your Mac…":"Pauses while locked");
         connection.setText(s.offline?"Offline · Check Tailscale":s.data==null?"Connecting…":"Updated at "+Widgets.syncText(s));
         connection.setTextColor(s.offline?WARNING:MUTED);
         for(int k:ORDER) {
             FrameLayout slot=slots[k];
-            if(k==NEW && slot.getChildCount()!=0) continue;
+            java.util.List<Object> key=Widgets.displayKey(this,k,s,k==NEW?76:k==RESUME?158:320,HEIGHTS[k]);
+            if(key.equals(previews.get(k))) continue;
+            previews.put(k,key);
             slot.removeAllViews();
             View rendered=preview(k,s).apply(this,slot);
             if(k!=NEW) {

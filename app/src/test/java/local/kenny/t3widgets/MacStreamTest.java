@@ -3,6 +3,7 @@ package local.kenny.t3widgets;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.os.Looper;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -17,6 +18,14 @@ import org.robolectric.annotation.LooperMode;
 @Config(sdk=35)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class MacStreamTest {
+    private void waitForLive() throws Exception {
+        long end=System.currentTimeMillis()+12000;
+        while(!LiveSync.connected() && System.currentTimeMillis()<end) {
+            Thread.sleep(100);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertTrue("Expected authenticated Mac events",LiveSync.connected());
+    }
     @Test public void connectsOverTailscale() throws Exception {
         org.junit.Assume.assumeTrue("1".equals(System.getenv("T3_TEST_DEVICE")));
         Status.Listener visible=s->{};
@@ -24,13 +33,20 @@ public class MacStreamTest {
         ServiceController<LiveSync> controller=Robolectric.buildService(LiveSync.class).create();
         LiveSync service=controller.get();
         try {
+            org.robolectric.shadows.ShadowConnectivityManager network=
+                    shadowOf(service.getSystemService(ConnectivityManager.class));
+            int baseline=network.getNetworkCallbacks().size();
             service.onStartCommand(new Intent(service,LiveSync.class),0,1);
-            long end=System.currentTimeMillis()+12000;
-            while(!LiveSync.connected() && System.currentTimeMillis()<end) {
-                Thread.sleep(100);
-                shadowOf(Looper.getMainLooper()).idle();
-            }
-            assertTrue("Expected authenticated Mac events",LiveSync.connected());
+            waitForLive();
+            assertEquals(baseline+1,network.getNetworkCallbacks().size());
+            service.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
+            shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(LiveSync.connected());
+            assertEquals(baseline,network.getNetworkCallbacks().size());
+            service.sendBroadcast(new Intent(Intent.ACTION_USER_PRESENT));
+            shadowOf(Looper.getMainLooper()).idle();
+            waitForLive();
+            assertEquals(baseline+1,network.getNetworkCallbacks().size());
             Status s=Status.cached(service);
             assertFalse(s.offline);
             assertNotNull(s.data.getJSONArray("models"));

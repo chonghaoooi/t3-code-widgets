@@ -13,6 +13,7 @@
     <application android:label="T3 Widgets" android:icon="@drawable/mark" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@style/Gallery">
         <service android:name=".LiveSync" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <service android:name=".RefreshJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <receiver android:name=".LiveSync$Restore" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

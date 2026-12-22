@@ -4,4 +4,4 @@
     android:minResizeWidth="216dp" android:minResizeHeight="180dp"
     android:previewImage="@drawable/preview_workspace"
     android:initialLayout="@layout/initial" android:description="@string/desc_workspace"
-    android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"/>
+    android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>

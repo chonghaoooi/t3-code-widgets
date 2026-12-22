@@ -153,6 +153,25 @@ public class WidgetTest {
         data.put("recentThreads",new JSONArray());
         assertThrows(org.json.JSONException.class,()->Status.parse(data.toString()));
     }
+    @Test public void onlyVisibleChangesInvalidateRecentWidget() throws Exception {
+        Status s=sample();
+        java.util.List<Object> before=Widgets.displayKey(c,RECENT,s,330,208);
+        java.util.List<Object> finished=Widgets.displayKey(c,FINISHED,s,330,148);
+        s.item("recent",0).put("tools",100);
+        s.item("recentThreads",0).put("changed",Instant.now().minusSeconds(5).toString());
+        s.item("recentThreads",7).put("title","Outside the visible list");
+        assertEquals(before,Widgets.displayKey(c,RECENT,s,330,208));
+        s.item("recentThreads",0).put("state","Question");
+        assertNotEquals(before,Widgets.displayKey(c,RECENT,s,330,208));
+        assertEquals(finished,Widgets.displayKey(c,FINISHED,s,330,148));
+        s.item("recentThreads",0).put("state","Running").put("id","different");
+        assertNotEquals(before,Widgets.displayKey(c,RECENT,s,330,208));
+        java.util.List<Object> narrow=Widgets.displayKey(c,RECENT,s,216,132);
+        java.util.List<Object> wide=Widgets.displayKey(c,RECENT,s,330,208);
+        s.item("recentThreads",0).put("changed",Instant.now().minusSeconds(125).toString());
+        assertEquals(narrow,Widgets.displayKey(c,RECENT,s,216,132));
+        assertNotEquals(wide,Widgets.displayKey(c,RECENT,s,330,208));
+    }
     private void renderPreviews(Status s) throws Exception {
         for(int k=0;k<names.length;k++) {
             boolean list=k>=RUNNING && k<=RECENT || k==MODELS;

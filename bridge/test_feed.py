@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from feed import snapshot, changes
 
 class FeedTest(unittest.TestCase):
@@ -125,5 +126,26 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(next(stream),b'data: {"a":1}\n\n')
         self.assertEqual(next(stream),b': alive\n\n')
         self.assertEqual(next(stream),b'data: {"a":2}\n\n')
+
+    def test_efficient_stream_suppresses_timestamp_churn(self):
+        def sample(second,state='Running'):
+            return {'recentThreads':[{'changed':str(second),'state':state}]}
+        # Even a busy thread should only send clock changes once per minute.
+        values=[sample(i) for i in range(0,65,5)]+[sample(65,'Question')]*19
+        with patch('feed.time.monotonic',side_effect=range(0,160,5)):
+            stream=changes(iter(values).__next__,interval=0,heartbeat=90,efficient=True)
+            self.assertIn(b'"changed":"0"',next(stream))
+            self.assertIn(b'"changed":"60"',next(stream))
+            self.assertIn(b'"state":"Question"',next(stream))
+            self.assertEqual(next(stream),b': alive\n\n')
+
+    def test_idle_stream_and_legacy_timeout(self):
+        for efficient,period in [(True,90),(False,20)]:
+            with patch('feed.time.monotonic',side_effect=range(0,361,5)) as clock:
+                stream=changes(lambda:{'idle':True},interval=0,heartbeat=period,efficient=efficient)
+                self.assertTrue(next(stream).startswith(b'data: '))
+                for _ in range(360//period):
+                    self.assertEqual(next(stream),b': alive\n\n')
+                self.assertEqual(clock.call_count,73)
 if __name__=='__main__':
     unittest.main()

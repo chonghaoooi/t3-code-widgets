@@ -4,4 +4,4 @@
     android:minResizeWidth="216dp" android:minResizeHeight="132dp"
     android:previewImage="@drawable/preview_recent"
     android:initialLayout="@layout/initial" android:description="@string/desc_recent"
-    android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"/>
+    android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>

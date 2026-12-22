@@ -3,10 +3,15 @@ package local.kenny.t3widgets;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import android.app.Service;
+import android.app.KeyguardManager;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
@@ -35,7 +40,8 @@ public class LiveSyncTest {
         @Override void openStream(DeviceStream transport) { sessions++; }
     }
     private final Context c=RuntimeEnvironment.getApplication();
-    private final Status.Listener listener=s->{};
+    private int publishes;
+    private final Status.Listener listener=s->publishes++;
     private ServiceController<Probe> controller;
     private Probe service;
     private void advance(int seconds) {
@@ -52,21 +58,90 @@ public class LiveSyncTest {
     }
     private int start() { return service.onStartCommand(new Intent(c,LiveSync.class),0,1); }
 
-    @Test public void connectionSurvivesSimulatedDayAndScreenLock() throws Exception {
+    private void screen(boolean on,boolean locked) {
+        shadowOf(c.getSystemService(PowerManager.class)).setIsInteractive(on);
+        shadowOf(c.getSystemService(KeyguardManager.class)).setKeyguardLocked(locked);
+        c.sendBroadcast(new Intent(on?Intent.ACTION_SCREEN_ON:Intent.ACTION_SCREEN_OFF));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+    private void unlock() {
+        shadowOf(c.getSystemService(KeyguardManager.class)).setKeyguardLocked(false);
+        c.sendBroadcast(new Intent(Intent.ACTION_USER_PRESENT));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+    @Test public void liveSurvivesDayButSleepsUntilUnlock() throws Exception {
         assertTrue(LiveSync.enabled(c));
         assertEquals(Service.START_STICKY,start());
         start();
         service.receive(WidgetTest.sample().data.toString());
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,service.getForegroundServiceType());
         assertTrue(LiveSync.connected());
-        c.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
-        for(int i=0;i<25*60*3;i++) {
-            advance(20);
-            service.receive(null);
-        }
+        advance(25*60*60);
         assertEquals(1,service.sessions);
         assertFalse(shadowOf(service).isStoppedBySelf());
         assertTrue(LiveSync.connected());
+        screen(false,true);
+        int before=publishes;
+        assertFalse(LiveSync.connected());
+        assertFalse(Status.cached(c).offline);
+        service.disconnected();
+        advance(8*60*60);
+        assertEquals(before,publishes);
+        assertEquals(1,service.sessions);
+        screen(true,true);
+        advance(60);
+        assertEquals(1,service.sessions);
+        unlock();
+        unlock();
+        assertEquals(2,service.sessions);
+        service.receive(WidgetTest.sample().data.toString());
+        assertTrue(LiveSync.connected());
+        assertEquals(before+1,publishes);
+    }
+    @Test public void lockedStartupAndRetryWaitForScreen() throws Exception {
+        screen(false,true);
+        start();
+        advance(600);
+        assertEquals(0,service.sessions);
+        screen(true,false);
+        assertEquals(1,service.sessions);
+        service.disconnected();
+        screen(false,true);
+        advance(900);
+        assertEquals(1,service.sessions);
+        screen(true,false);
+        assertEquals(2,service.sessions);
+    }
+    @Test public void standardRefreshUsesOneJobAndStopsDuringLive() {
+        AppWidgetManager manager=AppWidgetManager.getInstance(c);
+        shadowOf(manager).bindAppWidgetId(1,Widgets.provider(c,Artwork.RECENT));
+        shadowOf(manager).bindAppWidgetId(2,Widgets.provider(c,Artwork.INBOX));
+        RefreshJob.configure(c);
+        RefreshJob.configure(c);
+        JobScheduler jobs=c.getSystemService(JobScheduler.class);
+        assertEquals(1,jobs.getAllPendingJobs().size());
+        JobInfo job=jobs.getPendingJob(RefreshJob.ID);
+        assertEquals(30*60*1000L,job.getIntervalMillis());
+        assertEquals(JobInfo.NETWORK_TYPE_ANY,job.getNetworkType());
+        assertTrue(job.isPersisted());
+        start();
+        assertNull(jobs.getPendingJob(RefreshJob.ID));
+    }
+    @Test public void noClockOrUpdatesForStaticWidget() throws Exception {
+        Status.unsubscribe(listener);
+        AppWidgetManager manager=AppWidgetManager.getInstance(c);
+        shadowOf(manager).bindAppWidgetId(4,Widgets.provider(c,Artwork.WEEK));
+        assertTrue(Widgets.hasDataWidgets(c));
+        assertFalse(Widgets.needsClock(c));
+        start();
+        Status s=WidgetTest.sample();
+        service.receive(s.data.toString());
+        long first=Status.cached(c).synced;
+        advance(15);
+        service.receive(s.data.toString());
+        assertEquals(first,Status.cached(c).synced);
+        advance(900);
+        assertFalse(shadowOf(service).isStoppedBySelf());
     }
     @Test public void reconnectPreservesCacheAndReappliesHeader() throws Exception {
         start();
@@ -92,7 +167,7 @@ public class LiveSyncTest {
         advance(50);
         c.sendBroadcast(new Intent(Intent.ACTION_USER_PRESENT));
         advance(1);
-        assertTrue(service.sessions>=4);
+        assertEquals(3,service.sessions);
     }
     @Test public void noConsumerStopsService() {
         Status.unsubscribe(listener);

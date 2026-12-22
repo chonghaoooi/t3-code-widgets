@@ -35,6 +35,8 @@ public abstract class Widgets extends AppWidgetProvider {
     static final Class<?>[] types={Overview.class,Running.class,Inbox.class,Recent.class,
                                   Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class,Finished.class};
     private static final String SYNC="local.kenny.t3widgets.SYNC";
+    private static final int[][] pinned=new int[types.length][];
+    private static final android.util.SparseArray<List<Object>> drawn=new android.util.SparseArray<>();
     private final int kind;
     Widgets(int kind){ this.kind=kind; }
 
@@ -44,25 +46,57 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     @Override public void onReceive(Context c,Intent i) {
         super.onReceive(c,i);
-        if (SYNC.equals(i.getAction()) || (kind!=NEW && AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(i.getAction()))) {
+        if (SYNC.equals(i.getAction()) || (kind!=NEW && AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(i.getAction())
+                && !LiveSync.active() && LiveSync.unlocked(c))) {
             PendingResult pending=goAsync();
             Status.refresh(c,()->{ if(pending!=null) pending.finish(); });
         }
     }
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        widgetsChanged(c);
+        for(int id:ids) drawn.remove(id);
         update(c,m,ids,kind,Status.cached(c));
     }
+    @Override public void onDeleted(Context c,int[] ids) {
+        for(int id:ids) drawn.remove(id);
+        widgetsChanged(c);
+    }
+    @Override public void onDisabled(Context c) { widgetsChanged(c); }
+    private void widgetsChanged(Context c) {
+        pinned[kind]=null;
+        if(kind==NEW) return;
+        RefreshJob.configure(c);
+        LiveSync.consumersChanged();
+    }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options) {
+        drawn.remove(id);
         update(c,m,new int[]{id},kind,Status.cached(c));
     }
+    private static int[] ids(Context c,AppWidgetManager m,int k) {
+        if(pinned[k]==null) pinned[k]=m.getAppWidgetIds(provider(c,k));
+        return pinned[k];
+    }
+    // The launcher can change or restore widgets between Live sessions.
+    static void resetSession() {
+        java.util.Arrays.fill(pinned,null);
+        drawn.clear();
+    }
     static boolean hasDataWidgets(Context c) {
-        AppWidgetManager m=AppWidgetManager.getInstance(c);
+        AppWidgetManager m=AppWidgetManager.getInstance(c.getApplicationContext());
         for(int k=0;k<types.length;k++) if(k!=NEW && m.getAppWidgetIds(provider(c,k)).length>0) return true;
         return false;
     }
+    static boolean needsClock(Context c) {
+        if(Status.galleryVisible()) return true;
+        AppWidgetManager m=AppWidgetManager.getInstance(c.getApplicationContext());
+        for(int k:new int[]{RECENT,FINISHED,RUNNING,INBOX,RESUME,WORKSPACE})
+            if(ids(c,m,k).length>0) return true;
+        return false;
+    }
     static void updateAll(Context c,Status s) {
-        AppWidgetManager m=AppWidgetManager.getInstance(c);
-        for(int k=0;k<types.length;k++) if(k!=NEW) update(c,m,m.getAppWidgetIds(provider(c,k)),k,s);
+        AppWidgetManager m=AppWidgetManager.getInstance(c.getApplicationContext());
+        if(!LiveSync.active()) java.util.Arrays.fill(pinned,null);
+        for(int k=0;k<types.length;k++) if(k!=NEW) update(c,m,ids(c,m,k),k,s);
     }
     static void update(Context c,AppWidgetManager m,int[] ids,int k, Status s) {
         for(int id:ids) {
@@ -70,7 +104,10 @@ public abstract class Widgets extends AppWidgetProvider {
             boolean landscape=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
             int height=opts.getInt(landscape?AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT:AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,0);
             int width=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0);
+            List<Object> key=displayKey(c,k,s,width,height);
+            if(key.equals(drawn.get(id))) continue;
             m.updateAppWidget(id,render(c,k,s,width,height));
+            drawn.put(id,key);
         }
     }
     private static RemoteViews layout(Context c, int layout){ return new RemoteViews(c.getPackageName(),layout); }
@@ -94,6 +131,64 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     static String destination(Status status,String group){
         return OpenT3.thread(status.data, status.item(group,0));
+    }
+    private static String compactGroup(Status s,int kind) {
+        if(kind==FINISHED) return "finished";
+        return s.data.has("recentThreads")?"recentThreads":"recent";
+    }
+    private static int compactLimit(int kind,int height) {
+        boolean recent=kind==RECENT;
+        int available=(height<=0?(recent?208:148):height)-51;
+        return Math.max(1,Math.min(recent?8:5,available/(recent?32:30)));
+    }
+    private static boolean narrow(Context c,int width) {
+        return width>0 && width<265*c.getResources().getConfiguration().fontScale;
+    }
+    // Compare what a widget displays before allocating bitmaps, building
+    // RemoteViews or asking the launcher to redraw. Include tap destinations.
+    static List<Object> displayKey(Context c,int k,Status s,int w,int h) {
+        List<Object> key=new ArrayList<>();
+        java.util.Collections.addAll(key,k,w,h,c.getResources().getConfiguration().fontScale);
+        if(k==NEW) return key;
+        key.add(LiveSync.connected() && !s.offline?"Live":syncText(s));
+        if(s.data==null) return key;
+        key.add(s.data.optString("environment"));
+        if(k==RECENT || k==FINISHED) {
+            String group=compactGroup(s,k);
+            key.add(s.data.has(group));
+            for(int i=0;i<compactLimit(k,h);i++) {
+                JSONObject item=s.item(group,i);
+                if(item==null) break;
+                java.util.Collections.addAll(key,item.optString("id"),item.optString("title"),item.optString("state"));
+                if(k==FINISHED || !narrow(c,w)) key.add(age(item.optString(k==FINISHED?"ended":"changed")));
+            }
+            return key;
+        }
+        if(k==WEEK || k==MODELS || k==WORKSPACE) key.add(s.data.optString("week"));
+        if(k==WEEK) {
+            java.util.Collections.addAll(key,s.data.optInt("weekday"),s.data.optString("previous"));
+        } else if(k==MODELS) {
+            java.util.Collections.addAll(key,s.data.optString("models"),s.data.optString("medianSeconds"));
+        } else {
+            if(k!=RESUME && k!=ACTIONS)
+                java.util.Collections.addAll(key,s.count("running"),s.count("inbox"),s.days()[6]);
+            if(k==WORKSPACE) key.add(s.data.optString("failedToday"));
+            if(k==OVERVIEW) java.util.Collections.addAll(key,destination(s,"running"),destination(s,"inbox"));
+            List<JSONObject> rows=new ArrayList<>();
+            if(k==OVERVIEW || k==WORKSPACE) rows=priorities(s,k==OVERVIEW?1:3);
+            else {
+                String group=k==INBOX?"inbox":k==RUNNING?"running":"recent";
+                int limit=k==ACTIONS || k==RESUME?1:3;
+                for(int i=0;i<limit && s.item(group,i)!=null;i++) rows.add(s.item(group,i));
+            }
+            for(JSONObject item:rows) {
+                java.util.Collections.addAll(key,item.optString("id"),item.optString("title"),item.optString("state"),label(item));
+                if(k==ACTIONS || k==OVERVIEW) continue;
+                java.util.Collections.addAll(key,describe(item),stamp(item),item.optString("tools"),
+                        item.optString("started"),item.optString("ended"));
+            }
+        }
+        return key;
     }
     static RemoteViews render(Context c,int k,Status s,int w,int h) {
         if(k==NEW) {
@@ -248,7 +343,7 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     private static void compactThreads(Context c,RemoteViews card,Status s,int kind,int width,int height) {
         boolean recent=kind==RECENT;
-        String group=recent?(s.data.has("recentThreads")?"recentThreads":"recent"):"finished";
+        String group=compactGroup(s,kind);
         if(s.item(group,0)==null) {
             RemoteViews note=layout(c,R.layout.note);
             String text=recent?"No recent threads":s.data.has(group)?"No finished threads yet":"Tap to refresh";
@@ -260,9 +355,8 @@ public abstract class Widgets extends AppWidgetProvider {
         }
         // Leave room for the header and padding. A narrow tile prioritizes
         // the state over the timestamp so titles still have room to breathe.
-        int available=(height<=0?(recent?208:148):height)-51;
-        int limit=Math.max(1,Math.min(recent?8:5,available/(recent?32:30)));
-        boolean narrow=width>0 && width<265*c.getResources().getConfiguration().fontScale;
+        int limit=compactLimit(kind,height);
+        boolean narrow=narrow(c,width);
         for(int i=0;i<limit;i++) {
             JSONObject item=s.item(group,i);
             if(item==null) break;
