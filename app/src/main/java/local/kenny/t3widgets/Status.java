@@ -31,7 +31,8 @@ final class Status {
         return data==null?0:data.optJSONObject("counts").optInt(group);
     }
     JSONObject item(String group, int index) {
-        return data==null?null:data.optJSONArray(group).optJSONObject(index);
+        JSONArray items=data==null?null:data.optJSONArray(group);
+        return items==null?null:items.optJSONObject(index);
     }
     int[] days() {
         int[] values=new int[7];
@@ -48,6 +49,18 @@ final class Status {
             if(items.length()!=Math.min(3,json.getJSONObject("counts").getInt(group)))
                 throw new JSONException("Incomplete list");
             for(int i=0;i<items.length();i++) items.getJSONObject(i).getString("id");
+        }
+        // Existing devices can still have a cached snapshot from before v1.3.
+        if(json.has("finished")) {
+            JSONArray items=json.getJSONArray("finished");
+            if(items.length()!=Math.min(5,json.getJSONObject("counts").getInt("finished")))
+                throw new JSONException("Incomplete finished list");
+            for(int i=0;i<items.length();i++) {
+                JSONObject item=items.getJSONObject(i);
+                item.getString("id");
+                item.getString("title");
+                item.getString("ended");
+            }
         }
         return json;
     }

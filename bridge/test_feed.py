@@ -50,7 +50,7 @@ class FeedTest(unittest.TestCase):
             db.close()
             status=snapshot(path)
             self.assertEqual(status['week'],[0,0,0,0,0,0,1])
-            self.assertEqual(status['counts'],dict(running=1,inbox=2,recent=4))
+            self.assertEqual(status['counts'],dict(running=1,inbox=2,recent=4,finished=0))
             self.assertEqual([x['state'] for x in status['inbox']],['Approval','Question'])
             self.assertEqual(status['running'][0]['state'],'Running')
             self.assertEqual(len(status['recent']),3)
@@ -63,6 +63,24 @@ class FeedTest(unittest.TestCase):
             self.assertEqual(status['inbox'][0]['waiting'],'1')
             self.assertNotIn('private',str(status))
             self.assertNotIn('run_id',str(status))
+            # A newer failed run hides the old success, as do follow-ups and requests.
+            self.assertEqual(status['finished'],[])
+            with sqlite3.connect(path/'statev2.sqlite') as db:
+                for i in range(1,9):
+                    db.execute("insert into orchestration_v2_projection_threads values(?,?,'project',?,null,null,'{}')",
+                               ('f'+str(i),'Ready '+str(i),str(9-i)))
+                    db.execute("insert into orchestration_v2_projection_runs values(?,'completed',?,1,?,?,'{}')",
+                               ('f'+str(i),f'2025-04-01T10:0{i}:00Z','f'+str(i)+'-1',now))
+                db.execute("insert into orchestration_v2_projection_runs values('f8','queued',null,2,'f8-2',?,'{}')",(now,))
+                db.execute("insert into orchestration_v2_projection_runtime_requests values('f7','pending','command','1')")
+                db.execute("insert into orchestration_v2_projection_runs values('f6','completed','2025-04-01T10:09:00Z',2,'f6-2',?,'{}')",(now,))
+            status=snapshot(path)
+            self.assertEqual(status['counts']['finished'],6)
+            self.assertEqual([x['id'] for x in status['finished']],['f6','f5','f4','f3','f2'])
+            self.assertEqual(status['finished'][0],dict(id='f6',title='Ready 6',ended='2025-04-01T10:09:00Z'))
+            with sqlite3.connect(path/'statev2.sqlite') as db:
+                db.execute("insert into orchestration_v2_projection_runs values('f6','running',null,3,'f6-3',?,'{}')",(now,))
+            self.assertEqual(snapshot(path)['finished'][0]['id'],'f5')
 
     def test_stream(self):
         values=iter([{'a':1},{'a':1},{'a':2}])

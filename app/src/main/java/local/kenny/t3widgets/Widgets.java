@@ -31,8 +31,9 @@ public abstract class Widgets extends AppWidgetProvider {
     public static final class NewChat extends Widgets { public NewChat(){super(NEW);} }
     public static final class Workspace extends Widgets { public Workspace(){super(WORKSPACE);} }
     public static final class Models extends Widgets { public Models(){super(MODELS);} }
+    public static final class Finished extends Widgets { public Finished(){super(FINISHED);} }
     static final Class<?>[] types={Overview.class,Running.class,Inbox.class,Recent.class,
-                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class};
+                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class,Finished.class};
     private static final String SYNC="local.kenny.t3widgets.SYNC";
     private final int kind;
     Widgets(int kind){ this.kind=kind; }
@@ -153,6 +154,8 @@ public abstract class Widgets extends AppWidgetProvider {
                 empty(c,card,s.offline?"Check Tailscale":"Connecting…","Tap to refresh","refresh",MUTED,h);
             }
             card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
+        } else if(k==FINISHED) {
+            finished(c,card,s,h);
         } else if(k==WORKSPACE) {
             workspace(c,card,s,w,h);
         } else if(k==MODELS) {
@@ -230,6 +233,29 @@ public abstract class Widgets extends AppWidgetProvider {
             }
         }
         return card;
+    }
+
+    private static void finished(Context c,RemoteViews card,Status s,int height) {
+        if(!s.data.has("finished") || s.count("finished")==0) {
+            RemoteViews note=layout(c,R.layout.note);
+            note.setTextViewText(R.id.note,s.data.has("finished")?"No finished threads yet":"Tap to refresh");
+            card.addView(R.id.body,note);
+            if(!s.data.has("finished")) card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
+            return;
+        }
+        int limit=height<=0?3:Math.min(5,Math.max(1,(height-51)/30));
+        for(int i=0;i<limit;i++) {
+            JSONObject item=s.item("finished",i);
+            if(item==null) break;
+            if(i>0) card.addView(R.id.body,layout(c,R.layout.divider));
+            RemoteViews row=layout(c,R.layout.finished_row);
+            image(row,R.id.dot,"check",MUTED);
+            row.setTextViewText(R.id.title,item.optString("title"));
+            String age=age(item.optString("ended"));
+            row.setTextViewText(R.id.stamp,age.isEmpty() || "now".equals(age)?age:age+" ago");
+            click(c,row,R.id.row,OpenT3.thread(s.data,item));
+            card.addView(R.id.body,row);
+        }
     }
 
     private static void compactResume(RemoteViews body,int height) {

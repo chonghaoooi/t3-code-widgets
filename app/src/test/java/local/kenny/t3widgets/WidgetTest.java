@@ -50,6 +50,13 @@ public class WidgetTest {
             }
             s.put(group,items);
         }
+        JSONArray finished=new JSONArray();
+        String[] done={"Fix sign-in on mobile","Update the dashboard","Export weekly report","Clean up navigation","Add search shortcuts"};
+        int[] minutes={3,18,120,185,300};
+        for(int i=0;i<done.length;i++) finished.put(new JSONObject().put("id","done:"+i)
+                .put("title",done[i]).put("ended",Instant.now().minusSeconds(60L*minutes[i]).toString()));
+        s.put("finished",finished);
+        counts.put("finished",done.length);
         s.put("counts",counts);
         return new Status(Status.parse(s.toString()),System.currentTimeMillis(),false);
     }
@@ -93,6 +100,28 @@ public class WidgetTest {
             draw(k,s,k==NEW?44:k==RESUME?102:216,k==NEW?44:k==WORKSPACE?180:list?132:100,"-small");
             draw(k,new Status(null,0,true),k==NEW?76:k==RESUME?158:330,k==NEW?76:k==WORKSPACE?316:k==RESUME?156:list?208:148,"-offline");
         }
+    }
+    @Test public void finishedIsCompactAndOpensTheCorrectThread() throws Exception {
+        Status s=sample();
+        View root=draw(FINISHED,s,330,148,"-check");
+        ViewGroup body=root.findViewById(R.id.body);
+        assertEquals(5,body.getChildCount());
+        assertEquals("Fix sign-in on mobile",((TextView)body.getChildAt(0).findViewById(R.id.title)).getText().toString());
+        assertEquals("3m ago",((TextView)body.getChildAt(0).findViewById(R.id.stamp)).getText().toString());
+        assertNull(root.findViewById(R.id.meta));
+        assertTrue(body.getChildAt(2).hasOnClickListeners());
+        assertEquals("threads/mac/done%3A1",OpenT3.thread(s.data,s.item("finished",1)));
+        View expanded=draw(FINISHED,s,330,245,"-expanded");
+        assertEquals(9,((ViewGroup)expanded.findViewById(R.id.body)).getChildCount());
+        s.data.put("finished",new JSONArray());
+        s.data.getJSONObject("counts").put("finished",0);
+        View empty=draw(FINISHED,s,330,148,"-empty");
+        assertEquals("No finished threads yet",((TextView)empty.findViewById(R.id.note)).getText().toString());
+        s.data.remove("finished");
+        s.data.getJSONObject("counts").remove("finished");
+        Status old=new Status(Status.parse(s.data.toString()),s.synced,false);
+        assertNull(old.item("finished",0));
+        assertNotNull(draw(FINISHED,old,330,148,"-old").findViewById(R.id.note));
     }
     @Test public void detailedViews() throws Exception {
         Status s=sample();

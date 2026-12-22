@@ -22,7 +22,8 @@ THREADS = """
 SELECT t.thread_id id, substr(t.title,1,96) title, substr(p.title,1,44) project,
        t.updated_at changed, q.kind request, q.created_at waiting,
        r.status state, r.run_id, COALESCE(json_extract(r.payload_json,'$.startedAt'),r.requested_at) started,
-       r.completed_at ended, substr(json_extract(r.payload_json,'$.modelSelection.model'),1,64) model
+       r.completed_at ended, julianday(r.completed_at) end_order,
+       substr(json_extract(r.payload_json,'$.modelSelection.model'),1,64) model
 FROM orchestration_v2_projection_threads t JOIN projection_projects p USING(project_id)
 LEFT JOIN orchestration_v2_projection_runtime_requests q ON q.rowid=(
   SELECT rq.rowid FROM orchestration_v2_projection_runtime_requests rq
@@ -97,8 +98,14 @@ def snapshot(data=DATA):
         stats=history(db,dt.date.today())
         groups={'running':[],'inbox':[],'recent':[]}
         counts=Counter({k:0 for k in groups})
+        finished=[]
         for row in db.execute(THREADS):
             item=dict(row)
+            # Thread edits can move a chat up in Recents. Finished is ordered
+            # by the latest successful run's actual completion time instead.
+            end_order=item.pop('end_order')
+            if item['state']=='completed' and not item['request'] and end_order is not None:
+                finished.append((end_order,item['id'],item['title'],item['ended']))
             request=item.pop('request')
             run=item.pop('run_id')
             if not item['state'] and not request:
@@ -122,6 +129,10 @@ def snapshot(data=DATA):
             item.update(activity(db,run))
             for target in include:
                 groups[target].append({k:v for k,v in item.items() if v is not None})
+        # Only send fields the compact widget displays or needs to open a chat.
+        groups['finished']=[{'id':tid,'title':' '.join(title.split()) or 'Untitled','ended':ended}
+                            for _,tid,title,ended in sorted(finished,reverse=True)[:5]]
+        counts['finished']=len(finished)
     finally:
         db.close()
     return {'version':1,'environment':(data/'environment-id').read_text().strip(),

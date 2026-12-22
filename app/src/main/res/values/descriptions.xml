@@ -9,4 +9,5 @@
     <string name="desc_newchat">Start a new T3 Code chat.</string>
     <string name="desc_workspace">Priority threads, run counts, weekly activity and a new chat shortcut.</string>
     <string name="desc_models">Completed runs by model over seven days and median run time.</string>
+    <string name="desc_finished">Open recently finished threads, newest first.</string>
 </resources>

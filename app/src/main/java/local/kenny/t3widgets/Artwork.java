@@ -13,8 +13,8 @@ final class Artwork {
             MUTED=0xFFA3A3A3, FAINT=0xFF838383,
             PRIMARY=0xFF346BF1, BLUE=0xFF51A2FF, WARNING=0xFFFFB900, ERROR=0xFFFF6467;
     static final String[] names = {"Overview", "In progress", "Needs you", "Recent chats",
-                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity"};
-    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9;
+                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity", "Finished"};
+    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9, FINISHED=10;
 
     private static void line(Canvas c, Paint p, float... xy) {
         Path path = new Path();
