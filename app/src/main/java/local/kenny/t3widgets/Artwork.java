@@ -12,7 +12,7 @@ final class Artwork {
     static final int BLACK=0xFF000000, WHITE=0xFFF5F5F5,
             MUTED=0xFFA3A3A3, FAINT=0xFF838383,
             PRIMARY=0xFF346BF1, BLUE=0xFF51A2FF, WARNING=0xFFFFB900, ERROR=0xFFFF6467;
-    static final String[] names = {"Overview", "In progress", "Needs you", "Recent chats",
+    static final String[] names = {"Overview", "In progress", "Needs you", "Recent threads",
                                   "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity", "Finished"};
     static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9, FINISHED=10;
 
@@ -54,6 +54,17 @@ final class Artwork {
                 p.setColor(color); c.drawCircle(12,12,7.5f,p); break;
             case "check":
                 c.drawCircle(12,12,9.5f,p); line(c,p,8,12,11,15,16,9); break;
+            case "progress":
+                c.drawArc(new RectF(3,3,21,21),-90,275,false,p); break;
+            case "clock":
+                c.drawCircle(12,12,9.5f,p); line(c,p,12,7,12,12,15.5f,14); break;
+            case "input":
+                c.drawRoundRect(2.5f,3.5f,21.5f,17,4,4,p);
+                line(c,p,7,17,6,21,12,17); line(c,p,8,10,16,10); break;
+            case "alert":
+                c.drawCircle(12,12,9.5f,p); line(c,p,12,7,12,13); c.drawPoint(12,17,p); break;
+            case "cross":
+                c.drawCircle(12,12,9.5f,p); line(c,p,9,9,15,15); line(c,p,15,9,9,15); break;
             case "limits":
                 c.drawArc(new RectF(2,4,22,24),148,244,false,p);
                 line(c,p,12,14,17,9); break;

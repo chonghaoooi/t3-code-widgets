@@ -154,8 +154,8 @@ public abstract class Widgets extends AppWidgetProvider {
                 empty(c,card,s.offline?"Check Tailscale":"Connecting…","Tap to refresh","refresh",MUTED,h);
             }
             card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
-        } else if(k==FINISHED) {
-            finished(c,card,s,h);
+        } else if(k==RECENT || k==FINISHED) {
+            compactThreads(c,card,s,k,w,h);
         } else if(k==WORKSPACE) {
             workspace(c,card,s,w,h);
         } else if(k==MODELS) {
@@ -208,9 +208,9 @@ public abstract class Widgets extends AppWidgetProvider {
             if(r==null) click(c,card,R.id.card,OpenT3.NEW_CHAT);
             card.addView(R.id.body,body);
         } else {
-            String group=k==RUNNING?"running":k==INBOX?"inbox":"recent";
+            String group=k==RUNNING?"running":"inbox";
             if(s.count(group)==0) {
-                String text=k==INBOX?"All caught up":k==RUNNING?"No threads running":"No recent chats";
+                String text=k==INBOX?"All caught up":"No threads running";
                 String detail=k==INBOX?s.count("running")+" running  ·  "+s.days()[6]+" completed today":"Tap to start a chat";
                 empty(c,card,text,detail,k==INBOX?"check":"plus",MUTED,h);
                 if(k!=INBOX) click(c,card,R.id.card,OpenT3.NEW_CHAT);
@@ -235,24 +235,54 @@ public abstract class Widgets extends AppWidgetProvider {
         return card;
     }
 
-    private static void finished(Context c,RemoteViews card,Status s,int height) {
-        if(!s.data.has("finished") || s.count("finished")==0) {
+    private static String statusIcon(String state) {
+        switch(state) {
+            case "Completed": return "check";
+            case "Running": case "Starting": case "Preparing": return "progress";
+            case "Question": return "input";
+            case "Approval": return "alert";
+            case "Queued": case "Waiting": return "clock";
+            case "Failed": case "Cancelled": case "Interrupted": return "cross";
+            default: return "dot";
+        }
+    }
+    private static void compactThreads(Context c,RemoteViews card,Status s,int kind,int width,int height) {
+        boolean recent=kind==RECENT;
+        String group=recent?(s.data.has("recentThreads")?"recentThreads":"recent"):"finished";
+        if(s.item(group,0)==null) {
             RemoteViews note=layout(c,R.layout.note);
-            note.setTextViewText(R.id.note,s.data.has("finished")?"No finished threads yet":"Tap to refresh");
+            String text=recent?"No recent threads":s.data.has(group)?"No finished threads yet":"Tap to refresh";
+            note.setTextViewText(R.id.note,text);
             card.addView(R.id.body,note);
-            if(!s.data.has("finished")) card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
+            if(recent) click(c,card,R.id.card,OpenT3.NEW_CHAT);
+            else if(!s.data.has(group)) card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
             return;
         }
-        int limit=height<=0?3:Math.min(5,Math.max(1,(height-51)/30));
+        // Leave room for the header and padding. A narrow tile prioritizes
+        // the state over the timestamp so titles still have room to breathe.
+        int available=(height<=0?(recent?208:148):height)-51;
+        int limit=Math.max(1,Math.min(recent?8:5,available/(recent?32:30)));
+        boolean narrow=width>0 && width<265*c.getResources().getConfiguration().fontScale;
         for(int i=0;i<limit;i++) {
-            JSONObject item=s.item("finished",i);
+            JSONObject item=s.item(group,i);
             if(item==null) break;
             if(i>0) card.addView(R.id.body,layout(c,R.layout.divider));
-            RemoteViews row=layout(c,R.layout.finished_row);
-            image(row,R.id.dot,"check",MUTED);
+            RemoteViews row=layout(c,R.layout.compact_row);
             row.setTextViewText(R.id.title,item.optString("title"));
-            String age=age(item.optString("ended"));
-            row.setTextViewText(R.id.stamp,age.isEmpty() || "now".equals(age)?age:age+" ago");
+            if(recent) {
+                String state=item.optString("state");
+                String label="Question".equals(state)?"Needs input":"Completed".equals(state)?"Finished":state;
+                image(row,R.id.dot,statusIcon(state),tint(item));
+                row.setViewVisibility(R.id.rowState,View.VISIBLE);
+                row.setTextViewText(R.id.rowState,label);
+                row.setTextColor(R.id.rowState,tint(item));
+                if(narrow) row.setViewVisibility(R.id.stamp,View.GONE);
+                else row.setTextViewText(R.id.stamp,age(item.optString("changed")));
+            } else {
+                image(row,R.id.dot,"check",MUTED);
+                String age=age(item.optString("ended"));
+                row.setTextViewText(R.id.stamp,age.isEmpty() || "now".equals(age)?age:age+" ago");
+            }
             click(c,row,R.id.row,OpenT3.thread(s.data,item));
             card.addView(R.id.body,row);
         }

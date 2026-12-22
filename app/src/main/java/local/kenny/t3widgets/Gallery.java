@@ -24,7 +24,7 @@ public final class Gallery extends Activity implements Status.Listener {
     private Switch live;
     private boolean busy;
     private static final int[] HEIGHTS={148,208,208,208,146,148,156,76,316,204,148};
-    private static final int[] ORDER={FINISHED,WORKSPACE,OVERVIEW,RUNNING,INBOX,MODELS,WEEK,RECENT,ACTIONS,RESUME,NEW};
+    private static final int[] ORDER={RECENT,FINISHED,WORKSPACE,OVERVIEW,RUNNING,INBOX,MODELS,WEEK,ACTIONS,RESUME,NEW};
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout line(LinearLayout to,boolean horizontal,int gap) {
@@ -110,11 +110,11 @@ public final class Gallery extends Activity implements Status.Listener {
         for(int k:ORDER) {
             FrameLayout slot=slots[k]=new FrameLayout(this);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(k==NEW?dp(76):k==RESUME?dp(158):-1,dp(HEIGHTS[k]));
-            lp.topMargin=dp(k==FINISHED?4:22);
+            lp.topMargin=dp(k==ORDER[0]?4:22);
             root.addView(slot,lp);
             LinearLayout section=line(root,true,8);
             String size=k==NEW?"1 × 1":k==RESUME?"2 × 2":k==WORKSPACE?"4 × 4":HEIGHTS[k]>=185?"4 × 3":"4 × 2";
-            String helper=k==FINISHED?"Finished threads":k==WORKSPACE?"Priority threads":k==MODELS?"Last 7 days":k==WEEK?"Daily completions":k==INBOX?"Approvals and questions":k==RUNNING?"Active runs":k==RECENT?"Latest threads":k==OVERVIEW?"Today":k==ACTIONS?"Shortcuts":k==RESUME?"Last active thread":"Start a thread";
+            String helper=k==FINISHED?"Finished threads":k==WORKSPACE?"Priority threads":k==MODELS?"Last 7 days":k==WEEK?"Daily completions":k==INBOX?"Approvals and questions":k==RUNNING?"Active runs":k==RECENT?"All statuses":k==OVERVIEW?"Today":k==ACTIONS?"Shortcuts":k==RESUME?"Last active thread":"Start a thread";
             text(section,size+"   ·   "+helper,12,MUTED,false,true).setPadding(dp(5),0,dp(4),0);
             button(section,"＋ Add",v->pin(k)).setContentDescription("Add "+names[k]);
         }

@@ -5,6 +5,9 @@
         android:layout_width="15dp" android:layout_height="15dp" android:layout_marginEnd="9dp"/>
     <TextView android:id="@+id/title" style="@style/Label" android:layout_width="0dp"
         android:layout_weight="1" android:fontFamily="sans-serif" android:letterSpacing="-0.01"/>
+    <TextView android:id="@+id/rowState" style="@style/Hint" android:visibility="gone"
+        android:textSize="12sp" android:layout_marginStart="8dp"/>
     <TextView android:id="@+id/stamp" style="@style/Hint" android:textSize="12sp"
-        android:fontFeatureSettings="tnum" android:layout_marginStart="10dp"/>
+        android:fontFeatureSettings="tnum" android:layout_marginStart="10dp"
+        android:minWidth="28dp" android:gravity="end|center_vertical"/>
 </LinearLayout>

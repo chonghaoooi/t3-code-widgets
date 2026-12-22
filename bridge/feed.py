@@ -28,7 +28,7 @@ FROM orchestration_v2_projection_threads t JOIN projection_projects p USING(proj
 LEFT JOIN orchestration_v2_projection_runtime_requests q ON q.rowid=(
   SELECT rq.rowid FROM orchestration_v2_projection_runtime_requests rq
   WHERE rq.thread_id=t.thread_id AND rq.status='pending' AND rq.kind!='auth_refresh'
-  ORDER BY rq.created_at DESC LIMIT 1)
+  ORDER BY (rq.kind='user_input'), rq.created_at DESC LIMIT 1)
 LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=(
   SELECT rr.run_id FROM orchestration_v2_projection_runs rr
   WHERE rr.thread_id=t.thread_id AND rr.status!='rolled_back'
@@ -37,7 +37,22 @@ WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
   AND p.deleted_at IS NULL AND p.archived_at IS NULL
   AND json_extract(t.payload_json,'$.lineage.relationshipToParent') IS NOT 'subagent'
   AND COALESCE(json_extract(t.payload_json,'$.lineage.sideChat'),0)=0
-ORDER BY t.updated_at DESC
+ORDER BY t.updated_at DESC, t.thread_id
+"""
+# Some user-only prompts have a waiting card but no runtime request. Check
+# only their status and timing, never the prompt, response or link itself.
+WAITING_CARD = """
+SELECT 1 FROM orchestration_v2_projection_turn_items i
+WHERE i.thread_id=? AND i.type='secret_request' AND i.status='waiting' AND i.run_id=?
+UNION ALL
+SELECT 1 FROM orchestration_v2_projection_turn_items i
+WHERE i.thread_id=? AND i.type='link_request' AND i.status='waiting'
+  AND NOT EXISTS (
+    SELECT 1 FROM orchestration_v2_projection_messages m
+    WHERE m.thread_id=i.thread_id AND m.role='user'
+      AND m.updated_at>COALESCE(json_extract(i.payload_json,'$.startedAt'),i.updated_at)
+      AND json_extract(m.payload_json,'$.createdBy')='user')
+LIMIT 1
 """
 HISTORY = """
 SELECT date(r.completed_at,'localtime') day, r.status,
@@ -58,6 +73,22 @@ GROUP BY type,status
 """
 PHASES={'command_execution':'Terminal','dynamic_tool':'Using tools','file_change':'Editing',
         'web_search':'Searching','subagent':'Delegating'}
+
+def recent_state(db,item):
+    if item['request']:
+        return 'Question' if item['request']=='user_input' else 'Approval'
+    active=item['state'] in ('preparing','starting','running','waiting')
+    tid=item['id']
+    if db.execute(WAITING_CARD,(tid,item['run_id'] if active else None,tid)).fetchone():
+        return 'Question'
+    # Finished and the legacy summaries skip reverted runs. Recents can
+    # show a rollback, but an active run still outranks a queued follow-up.
+    if not active:
+        latest=db.execute("""SELECT status FROM orchestration_v2_projection_runs
+                             WHERE thread_id=? ORDER BY ordinal DESC LIMIT 1""",(tid,)).fetchone()
+        if latest and latest['status']=='rolled_back':
+            return 'Rolled back'
+    return (item['state'] or 'idle').capitalize()
 
 def activity(db, run):
     count=0
@@ -96,11 +127,17 @@ def snapshot(data=DATA):
         db.execute('PRAGMA query_only=ON')
         db.execute('BEGIN')
         stats=history(db,dt.date.today())
-        groups={'running':[],'inbox':[],'recent':[]}
+        groups={'running':[],'inbox':[],'recent':[],'recentThreads':[]}
         counts=Counter({k:0 for k in groups})
         finished=[]
         for row in db.execute(THREADS):
             item=dict(row)
+            # Older APKs require exactly three entries (or fewer if empty)
+            # in "recent". Keep those intact for Resume and Quick actions.
+            counts['recentThreads']+=1
+            if len(groups['recentThreads'])<8:
+                groups['recentThreads'].append(dict(id=item['id'],changed=item['changed'],
+                    title=' '.join(item['title'].split()) or 'Untitled',state=recent_state(db,item)))
             # Thread edits can move a chat up in Recents. Finished is ordered
             # by the latest successful run's actual completion time instead.
             end_order=item.pop('end_order')
@@ -112,7 +149,7 @@ def snapshot(data=DATA):
                 continue
             group=None
             if request or item['state']=='waiting':
-                item['state']={'user_input':'Question','command':'Approval','file_change':'Approval'}.get(request,'Waiting')
+                item['state']='Question' if request=='user_input' else 'Approval' if request else 'Waiting'
                 group='inbox'
             else:
                 if item['state'] in ('running','queued','starting','preparing'):

@@ -37,6 +37,8 @@ public class MacStreamTest {
             assertEquals(7,s.days().length);
             assertNotNull(s.data.getJSONArray("finished"));
             assertEquals(Math.min(s.count("finished"),5),s.data.getJSONArray("finished").length());
+            assertEquals(Math.min(s.count("recentThreads"),8),s.data.getJSONArray("recentThreads").length());
+            assertEquals(Math.min(s.count("recent"),3),s.data.getJSONArray("recent").length());
         } finally {
             Status.unsubscribe(visible);
             controller.destroy();

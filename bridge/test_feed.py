@@ -42,6 +42,9 @@ class FeedTest(unittest.TestCase):
             insert into orchestration_v2_projection_turn_items values
                 ('2-1','command_execution','running','private command'),
                 ('2-1','file_change','completed','private path');
+            alter table orchestration_v2_projection_turn_items add column thread_id;
+            alter table orchestration_v2_projection_turn_items add column updated_at;
+            create table orchestration_v2_projection_messages(thread_id, role, updated_at, payload_json);
             """)
             now=dt.datetime.now(dt.timezone.utc).isoformat()
             db.execute("insert into orchestration_v2_projection_runs values('1','completed',?,1,'1-1',datetime(?,'-2 minutes'),'{}')",(now,now))
@@ -50,10 +53,12 @@ class FeedTest(unittest.TestCase):
             db.close()
             status=snapshot(path)
             self.assertEqual(status['week'],[0,0,0,0,0,0,1])
-            self.assertEqual(status['counts'],dict(running=1,inbox=2,recent=4,finished=0))
+            self.assertEqual(status['counts'],dict(running=1,inbox=2,recent=4,finished=0,recentThreads=4))
             self.assertEqual([x['state'] for x in status['inbox']],['Approval','Question'])
             self.assertEqual(status['running'][0]['state'],'Running')
             self.assertEqual(len(status['recent']),3)
+            self.assertEqual([x['state'] for x in status['recentThreads']],['Approval','Question','Running','Failed'])
+            self.assertTrue(all(set(x)=={'id','title','state','changed'} for x in status['recentThreads']))
             self.assertEqual(status['failedToday'],1)
             self.assertAlmostEqual(status['medianSeconds'],120,delta=1)
             self.assertEqual(status['models'],[{'model':'Default','runs':1}])
@@ -75,12 +80,44 @@ class FeedTest(unittest.TestCase):
                 db.execute("insert into orchestration_v2_projection_runtime_requests values('f7','pending','command','1')")
                 db.execute("insert into orchestration_v2_projection_runs values('f6','completed','2025-04-01T10:09:00Z',2,'f6-2',?,'{}')",(now,))
             status=snapshot(path)
+            self.assertEqual(len(status['recentThreads']),8)
+            self.assertEqual(status['counts']['recentThreads'],12)
+            self.assertEqual(len(status['recent']),3)
+            self.assertEqual(status['recentThreads'][1],dict(id='f1',title='Ready 1',state='Completed',changed='8'))
             self.assertEqual(status['counts']['finished'],6)
             self.assertEqual([x['id'] for x in status['finished']],['f6','f5','f4','f3','f2'])
             self.assertEqual(status['finished'][0],dict(id='f6',title='Ready 6',ended='2025-04-01T10:09:00Z'))
             with sqlite3.connect(path/'statev2.sqlite') as db:
                 db.execute("insert into orchestration_v2_projection_runs values('f6','running',null,3,'f6-3',?,'{}')",(now,))
             self.assertEqual(snapshot(path)['finished'][0]['id'],'f5')
+            with sqlite3.connect(path/'statev2.sqlite') as db:
+                for i,state in enumerate(['queued','preparing','starting','waiting','interrupted','cancelled','rolled_back',None]):
+                    tid='new'+str(i)
+                    db.execute("insert into orchestration_v2_projection_threads values(?,?,'project',?,null,null,'{}')",
+                               (tid,'  Test  thread  ','z'+str(8-i)))
+                    if state:
+                        db.execute("insert into orchestration_v2_projection_runs values(?,?,null,1,?,?,'{}')",
+                                   (tid,state,tid,now))
+                db.execute("insert into orchestration_v2_projection_runtime_requests values('new0','pending','auth_refresh','3')")
+            status=snapshot(path)
+            self.assertEqual([x['state'] for x in status['recentThreads']],
+                             ['Queued','Preparing','Starting','Waiting','Interrupted','Cancelled','Rolled back','Idle'])
+            self.assertEqual(status['recentThreads'][0]['title'],'Test thread')
+            self.assertEqual(status['counts']['recent'],18)
+            with sqlite3.connect(path/'statev2.sqlite') as db:
+                db.executescript("""
+                insert into orchestration_v2_projection_runtime_requests values
+                  ('new0','pending','file-change','1'),('new0','pending','user_input','2'),
+                  ('new1','pending','mcp-elicitation','1'),('new2','pending','permission','1');
+                insert into orchestration_v2_projection_turn_items values
+                  ('new3','secret_request','waiting','{}','new3','1'),
+                  ('new4','secret_request','waiting','{}','new4','1'),
+                  ('new5','link_request','waiting','{}','new5','1'),
+                  ('new6','link_request','waiting','{}','new6','1');
+                insert into orchestration_v2_projection_messages values('new6','user','2','{"createdBy":"user"}');
+                """)
+            self.assertEqual([x['state'] for x in snapshot(path)['recentThreads']],
+                             ['Approval','Approval','Approval','Question','Interrupted','Question','Rolled back','Idle'])
 
     def test_stream(self):
         values=iter([{'a':1},{'a':1},{'a':2}])

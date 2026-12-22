@@ -37,7 +37,7 @@ public class GalleryTest {
         try(FileOutputStream out=new FileOutputStream(new File(dir,"gallery.png"))){
             image.compress(Bitmap.CompressFormat.PNG,100,out);
         }
-        assertEquals("Finished",((TextView)root.findViewById(R.id.heading)).getText().toString());
+        assertEquals("Recent threads",((TextView)root.findViewById(R.id.heading)).getText().toString());
         assertNotNull(root.findViewById(R.id.compose));
         assertNotNull(root.findViewById(R.id.chart));
     }

@@ -39,7 +39,7 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/inbox"/>
         </receiver>
-        <receiver android:name=".Widgets$Recent" android:label="Recent chats" android:exported="false">
+        <receiver android:name=".Widgets$Recent" android:label="Recent threads" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/recent"/>
         </receiver>

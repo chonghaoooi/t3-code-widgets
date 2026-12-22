@@ -50,16 +50,19 @@ final class Status {
                 throw new JSONException("Incomplete list");
             for(int i=0;i<items.length();i++) items.getJSONObject(i).getString("id");
         }
-        // Existing devices can still have a cached snapshot from before v1.3.
-        if(json.has("finished")) {
-            JSONArray items=json.getJSONArray("finished");
-            if(items.length()!=Math.min(5,json.getJSONObject("counts").getInt("finished")))
-                throw new JSONException("Incomplete finished list");
+        // A cached snapshot or an older Mac may lack the compact lists.
+        for(String group:new String[]{"finished","recentThreads"}) {
+            if(!json.has(group)) continue;
+            boolean recent=group.equals("recentThreads");
+            JSONArray items=json.getJSONArray(group);
+            if(items.length()!=Math.min(recent?8:5,json.getJSONObject("counts").getInt(group)))
+                throw new JSONException("Incomplete "+group+" list");
             for(int i=0;i<items.length();i++) {
                 JSONObject item=items.getJSONObject(i);
                 item.getString("id");
                 item.getString("title");
-                item.getString("ended");
+                item.getString(recent?"changed":"ended");
+                if(recent) item.getString("state");
             }
         }
         return json;

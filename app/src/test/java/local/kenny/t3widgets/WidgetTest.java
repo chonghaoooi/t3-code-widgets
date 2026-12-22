@@ -57,6 +57,16 @@ public class WidgetTest {
                 .put("title",done[i]).put("ended",Instant.now().minusSeconds(60L*minutes[i]).toString()));
         s.put("finished",finished);
         counts.put("finished",done.length);
+        JSONArray threads=new JSONArray();
+        String[] titles={"Polish the settings page","Choose a login flow","Fix mobile navigation","Deploy the API",
+                         "Sync calendar events","Run integration tests","Import contacts","Review the release"};
+        String[] states={"Running","Question","Completed","Approval","Queued","Failed","Cancelled","Interrupted"};
+        int[] ages={0,2,8,14,28,45,65,150};
+        for(int i=0;i<states.length;i++) threads.put(new JSONObject().put("id","thread:"+i)
+                .put("title",titles[i]).put("state",states[i])
+                .put("changed",Instant.now().minusSeconds(60L*ages[i]).toString()));
+        s.put("recentThreads",threads);
+        counts.put("recentThreads",threads.length());
         s.put("counts",counts);
         return new Status(Status.parse(s.toString()),System.currentTimeMillis(),false);
     }
@@ -85,13 +95,63 @@ public class WidgetTest {
             renderPreviews(s);
         } finally { controller.destroy(); }
         View v=draw(RECENT,s,330,192,"-check");
-        assertEquals(5,((ViewGroup)v.findViewById(R.id.body)).getChildCount());
+        assertEquals(7,((ViewGroup)v.findViewById(R.id.body)).getChildCount());
         assertEquals("Polish the settings page",((TextView)v.findViewById(R.id.title)).getText().toString());
         assertTrue(v.findViewById(R.id.row).hasOnClickListeners());
         assertTrue(v.findViewById(R.id.refresh).hasOnClickListeners());
         assertEquals("threads/mac/recent%3A0",Widgets.destination(s,"recent"));
         assertEquals("t3widget://open/settings/usage?tab=limits",
                 org.robolectric.Shadows.shadowOf(OpenT3.action(c,OpenT3.LIMITS)).getSavedIntent().getDataString());
+    }
+    @Test public void recentShowsMixedStatesAndOpensEachThread() throws Exception {
+        Status s=sample();
+        View expanded=draw(RECENT,s,330,320,"-expanded");
+        ViewGroup body=expanded.findViewById(R.id.body);
+        assertEquals(15,body.getChildCount());
+        assertNull(expanded.findViewById(R.id.meta));
+        assertNull(expanded.findViewById(R.id.extra));
+        String[] labels={"Running","Needs input","Finished","Approval","Queued","Failed","Cancelled","Interrupted"};
+        int[] colors={BLUE,WARNING,MUTED,WARNING,BLUE,ERROR,MUTED,MUTED};
+        for(int i=0;i<labels.length;i++) {
+            View row=body.getChildAt(i*2);
+            TextView state=row.findViewById(R.id.rowState);
+            assertEquals(labels[i],state.getText().toString());
+            assertEquals(colors[i],state.getCurrentTextColor());
+            assertTrue(row.performClick());
+            assertEquals("t3widget://open/threads/mac/thread%3A"+i,
+                    org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity().getDataString());
+        }
+        assertEquals("8m",((TextView)body.getChildAt(4).findViewById(R.id.stamp)).getText().toString());
+        View small=draw(RECENT,s,216,132,"-narrow");
+        assertEquals(3,((ViewGroup)small.findViewById(R.id.body)).getChildCount());
+        assertEquals(View.GONE,small.findViewById(R.id.stamp).getVisibility());
+        assertEquals(View.VISIBLE,small.findViewById(R.id.rowState).getVisibility());
+        s.item("recentThreads",0).put("state","Completed");
+        Widgets.render(c,RECENT,s,330,208).reapply(c,expanded);
+        assertEquals("Finished",((TextView)expanded.findViewById(R.id.rowState)).getText().toString());
+        assertEquals(7,body.getChildCount());
+    }
+    @Test public void recentSupportsOlderSnapshotsAndEmptyLists() throws Exception {
+        Status s=sample();
+        s.data.remove("recentThreads");
+        s.data.getJSONObject("counts").remove("recentThreads");
+        s.item("recent",0).put("state","Question");
+        Status old=new Status(Status.parse(s.data.toString()),s.synced,true);
+        View legacy=draw(RECENT,old,330,208,"-legacy");
+        assertEquals(5,((ViewGroup)legacy.findViewById(R.id.body)).getChildCount());
+        assertEquals("Needs input",((TextView)legacy.findViewById(R.id.rowState)).getText().toString());
+        assertEquals("Offline",((TextView)legacy.findViewById(R.id.sync)).getText().toString());
+        s.data.put("recentThreads",new JSONArray());
+        s.data.getJSONObject("counts").put("recentThreads",0);
+        View empty=draw(RECENT,s,330,208,"-empty");
+        assertEquals("No recent threads",((TextView)empty.findViewById(R.id.note)).getText().toString());
+    }
+    @Test public void recentRejectsMissingStatesAndPartialLists() throws Exception {
+        JSONObject data=sample().data;
+        data.getJSONArray("recentThreads").getJSONObject(0).remove("state");
+        assertThrows(org.json.JSONException.class,()->Status.parse(data.toString()));
+        data.put("recentThreads",new JSONArray());
+        assertThrows(org.json.JSONException.class,()->Status.parse(data.toString()));
     }
     private void renderPreviews(Status s) throws Exception {
         for(int k=0;k<names.length;k++) {
