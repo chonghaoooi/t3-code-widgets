@@ -1,0 +1,10 @@
+<resources>
+    <string name="desc_overview">Running threads, requests and completed runs today.</string>
+    <string name="desc_running">See working agents and open their threads.</string>
+    <string name="desc_inbox">Catch approvals and questions.</string>
+    <string name="desc_recent">Jump back into three recent threads.</string>
+    <string name="desc_week">Completed runs over the last seven days.</string>
+    <string name="desc_actions">Start a chat, resume work, check limits or open T3.</string>
+    <string name="desc_resume">Open your latest thread.</string>
+    <string name="desc_newchat">Start a new T3 Code chat.</string>
+</resources>

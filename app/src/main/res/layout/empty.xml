@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Fill" android:gravity="center" android:orientation="vertical" android:id="@+id/empty">
+    <ImageView android:contentDescription="@null" android:id="@+id/emptyIcon" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginBottom="6dp"/>
+    <TextView style="@style/Label" android:id="@+id/emptyTitle" android:textSize="15sp"/>
+    <TextView style="@style/Hint" android:id="@+id/emptyDetail" android:maxLines="2" android:gravity="center" android:layout_marginTop="3dp"/>
+</LinearLayout>

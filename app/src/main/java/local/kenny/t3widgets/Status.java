@@ -1,0 +1,124 @@
+package local.kenny.t3widgets;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import javax.net.ssl.HttpsURLConnection;
+
+/** One small private snapshot for all eight providers. */
+final class Status {
+    final JSONObject data;
+    final long synced;
+    final boolean offline;
+
+    Status(JSONObject data, long synced, boolean offline) {
+        this.data=data; this.synced=synced; this.offline=offline;
+    }
+    int count(String group) {
+        return data==null?0:data.optJSONObject("counts").optInt(group);
+    }
+    JSONObject item(String group, int index) {
+        return data==null?null:data.optJSONArray(group).optJSONObject(index);
+    }
+    int[] days() {
+        int[] values=new int[7];
+        if(data!=null) for(int i=0;i<7;i++) values[i]=data.optJSONArray("week").optInt(i);
+        return values;
+    }
+    static JSONObject parse(String body) throws JSONException {
+        JSONObject json=new JSONObject(body);
+        if(json.getInt("version")!=1 || json.getString("environment").isEmpty()
+                || json.getJSONArray("week").length()!=7 || json.getInt("weekday")<0 || json.getInt("weekday")>6)
+            throw new JSONException("Unexpected snapshot format");
+        for (String group:new String[]{"running","inbox","recent"}) {
+            JSONArray items=json.getJSONArray(group);
+            if(items.length()!=Math.min(3,json.getJSONObject("counts").getInt(group)))
+                throw new JSONException("Incomplete list");
+            for(int i=0;i<items.length();i++) items.getJSONObject(i).getString("id");
+        }
+        return json;
+    }
+    static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences("snapshot", Context.MODE_PRIVATE);
+    }
+    static Status cached(Context ctx) {
+        SharedPreferences p=prefs(ctx);
+        JSONObject data=null;
+        try { data=parse(p.getString("json","")); } catch(JSONException ignored) { }
+        return new Status(data, p.getLong("at",0),p.getBoolean("failed",false));
+    }
+    private static String fetch() throws IOException, JSONException {
+        HttpsURLConnection con=(HttpsURLConnection)new URL(BuildConfig.ENDPOINT).openConnection();
+        con.setConnectTimeout(3200);
+        con.setReadTimeout(3200);
+        con.setInstanceFollowRedirects(false);
+        con.setRequestProperty("X-T3-Widgets","1");
+        con.setUseCaches(false);
+        try {
+            if(con.getResponseCode()!=200) throw new IOException("Unavailable");
+            try(InputStream input=con.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+                byte[] buffer=new byte[4096];
+                int n;
+                while((n=input.read(buffer))!=-1) {
+                    out.write(buffer,0,n);
+                    if(out.size()>65536) throw new IOException("Oversized snapshot");
+                }
+                String body=new String(out.toByteArray(),StandardCharsets.UTF_8);
+                parse(body);
+                return body;
+            }
+        } finally { con.disconnect(); }
+    }
+
+    // Gallery only subscribes while it is visible. All listeners and the live
+    // timer share the same coalesced request and the same published snapshot.
+    interface Listener { void show(Status status); }
+    private static Listener gallery;
+    static void subscribe(Listener listener) { gallery=listener; }
+    static void unsubscribe(Listener listener) { if(gallery==listener) gallery=null; }
+    static boolean galleryVisible() { return gallery!=null; }
+    static void publish(Context c) {
+        Status status=cached(c);
+        Widgets.updateAll(c,status);
+        if(gallery!=null) gallery.show(status);
+    }
+
+    private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private static final List<Runnable> callbacks=new ArrayList<>();
+    // All callers and completion callbacks are on the main thread. Coalesce
+    // simultaneous provider broadcasts so they only make one network request.
+    static void refresh(Context c, Runnable done) {
+        Context ctx=c.getApplicationContext();
+        callbacks.add(done);
+        if(callbacks.size()!=1) return;
+        IO.execute(()->{
+            try {
+                String raw=fetch();
+                prefs(ctx).edit().putString("json",raw).putLong("at",System.currentTimeMillis())
+                        .putBoolean("failed",false).apply();
+            } catch(IOException | JSONException | SecurityException e) {
+                prefs(ctx).edit().putBoolean("failed",true).apply();
+            } finally {
+                new Handler(Looper.getMainLooper()).post(()->{
+                    List<Runnable> completed=new ArrayList<>(callbacks);
+                    callbacks.clear();
+                    try { publish(ctx); }
+                    finally { for(Runnable r:completed) r.run(); }
+                });
+            }
+        });
+    }
+}

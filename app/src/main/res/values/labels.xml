@@ -1,0 +1,9 @@
+<resources>
+    <string name="initial">T3</string>
+    <string name="start_chat">New T3 Code chat</string>
+    <string name="new_chat">New chat</string>
+    <string name="done">Runs done</string>
+    <string name="refresh">Refresh all widgets</string>
+    <string name="checking">Checking Mac…</string>
+    <string name="open_gallery">Open T3 Widgets and live settings</string>
+</resources>

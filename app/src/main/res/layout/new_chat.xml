@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Fill" android:id="@+id/compose" android:gravity="center" android:orientation="vertical" android:background="@drawable/card" android:contentDescription="@string/start_chat">
+    <ImageView android:contentDescription="@null" android:id="@+id/composeIcon" android:layout_width="26dp" android:layout_height="26dp"/>
+    <TextView style="@style/Label" android:id="@+id/composeLabel" android:text="@string/new_chat" android:textColor="#F5F5F5" android:textSize="11sp" android:layout_marginTop="1dp"/>
+</LinearLayout>

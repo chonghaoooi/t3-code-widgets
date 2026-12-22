@@ -1,0 +1,7 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="48dp" android:minHeight="48dp"
+    android:targetCellWidth="1" android:targetCellHeight="1" android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
+    android:previewImage="@drawable/preview_newchat"
+    android:initialLayout="@layout/initial" android:description="@string/desc_newchat"
+    android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>

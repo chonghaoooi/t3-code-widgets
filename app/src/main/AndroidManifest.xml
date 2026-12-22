@@ -1,0 +1,54 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <queries>
+        <package android:name="com.t3tools.t3code"/>
+        <package android:name="com.t3tools.t3code.preview"/>
+        <package android:name="com.t3tools.t3code.dev"/>
+    </queries>
+    <application android:label="T3 Widgets" android:icon="@drawable/mark" android:allowBackup="false"
+        android:usesCleartextTraffic="false" android:theme="@style/Gallery">
+        <service android:name=".LiveSync" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <activity android:name=".Gallery" android:launchMode="singleTop" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".OpenT3" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay"/>
+        <receiver android:name=".Widgets$Overview" android:label="Overview" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/overview"/>
+        </receiver>
+        <receiver android:name=".Widgets$Running" android:label="In progress" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/running"/>
+        </receiver>
+        <receiver android:name=".Widgets$Inbox" android:label="Needs you" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/inbox"/>
+        </receiver>
+        <receiver android:name=".Widgets$Recent" android:label="Recent chats" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/recent"/>
+        </receiver>
+        <receiver android:name=".Widgets$Week" android:label="This week" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/week"/>
+        </receiver>
+        <receiver android:name=".Widgets$Actions" android:label="Quick actions" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/actions"/>
+        </receiver>
+        <receiver android:name=".Widgets$Resume" android:label="Resume" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/resume"/>
+        </receiver>
+        <receiver android:name=".Widgets$NewChat" android:label="New chat" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/newchat"/>
+        </receiver>
+    </application>
+</manifest>

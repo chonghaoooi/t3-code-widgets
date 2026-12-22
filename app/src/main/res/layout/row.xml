@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/row" style="@style/Down" android:gravity="center_vertical">
+    <ImageView android:contentDescription="@null" android:id="@+id/dot" android:layout_width="10dp" android:layout_height="10dp" android:layout_marginStart="3dp" android:layout_marginEnd="12dp"/>
+    <LinearLayout style="@style/Across" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView style="@style/Label" android:id="@+id/title" android:layout_width="match_parent"/>
+        <TextView style="@style/Hint" android:id="@+id/meta" android:layout_width="match_parent" android:layout_marginTop="2dp"/>
+    </LinearLayout>
+    <TextView style="@style/Hint" android:id="@+id/stamp" android:layout_marginStart="6dp"/>
+    <ImageView android:contentDescription="@null" android:id="@+id/chevron" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginStart="3dp"/>
+</LinearLayout>

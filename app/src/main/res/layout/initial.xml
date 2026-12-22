@@ -1,0 +1,3 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Panel" android:gravity="center">
+    <TextView style="@style/Label" android:text="@string/initial" android:textSize="18sp" android:textColor="#CFB9FF"/>
+</LinearLayout>
