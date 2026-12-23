@@ -1,0 +1,23 @@
+<resources>
+    <string name="connect_mac">Connect your Mac</string>
+    <string name="manage_mac">Mac connection</string>
+    <string name="setup_subtitle">Use the same Tailscale account on your phone and Mac. Your threads stay on your private network.</string>
+    <string name="saved_mac">Current Mac\n%1$s</string>
+    <string name="connect">Connect</string>
+    <string name="switch_mac">Switch Mac</string>
+    <string name="forget_mac">Forget this Mac</string>
+    <string name="forget_question">Forget this Mac?</string>
+    <string name="forget_detail">This clears the saved address and widget data on this phone. Your chats and the Mac bridge stay in place.</string>
+    <string name="mac_address">Tailscale address</string>
+    <string name="connecting_mac">Checking connection…</string>
+    <string name="address_hint">studio.example.ts.net</string>
+    <string name="setup_title">First time here?</string>
+    <string name="setup_steps">Open T3 Code on your Mac and run the Mac setup kit. Scan its QR code with your phone’s camera, or paste the address above.</string>
+    <string name="setup_link">Mac setup guide  ↗</string>
+    <string name="review_mac">Check that this address matches the one on your Mac before connecting.</string>
+    <string name="invalid_mac">Paste the full Tailscale name ending in .ts.net or the private link from your Mac.</string>
+    <string name="wrong_account">Access denied. Sign in to Tailscale with the same account on both devices.</string>
+    <string name="mac_unavailable">Couldn’t reach this Mac. Check Tailscale, wake the Mac and make sure the bridge is running.</string>
+    <string name="bad_reply">This Mac didn’t return a T3 Widgets feed. Run the latest Mac setup kit and try again.</string>
+    <string name="tls_error">Couldn’t verify the Mac’s HTTPS certificate. Check its Tailscale address and HTTPS settings.</string>
+</resources>

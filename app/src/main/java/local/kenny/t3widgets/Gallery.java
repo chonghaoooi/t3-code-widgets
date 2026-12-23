@@ -105,6 +105,11 @@ public final class Gallery extends Activity implements Status.Listener {
     }
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if(Mac.host(this)==null) {
+            startActivity(new android.content.Intent(this,ConnectMac.class));
+            finish();
+            return;
+        }
         ScrollView scroll=new ScrollView(this);
         scroll.setClipToPadding(false);
         scroll.setOnApplyWindowInsetsListener((v,insets)->{
@@ -150,6 +155,11 @@ public final class Gallery extends Activity implements Status.Listener {
 
         LinearLayout status=line(root,true,3);
         connection=text(status,"Connecting…",13,MUTED,false,true);
+        TextView mac=text(status,"Mac",13,WHITE,true,false);
+        mac.setContentDescription("Manage Mac connection");
+        mac.setMinHeight(dp(48));
+        mac.setPadding(dp(12),0,dp(18),0);
+        mac.setOnClickListener(v->startActivity(new android.content.Intent(this,ConnectMac.class)));
         sync=text(status,"Refresh",13,WHITE,true,false);
         sync.setMinHeight(dp(44));
         sync.setOnClickListener(v->reload());
@@ -175,6 +185,8 @@ public final class Gallery extends Activity implements Status.Listener {
     }
     @Override protected void onStart(){
         super.onStart();
+        if(isFinishing() || Mac.host(this)==null) { finish(); return; }
+        show(Status.cached(this));
         Status.subscribe(this);
         LiveSync.consumersChanged();
         open.setText(OpenT3.installed(this)==null?"Get T3 Code  ↗":"Open T3 Code  ↗");
@@ -206,7 +218,7 @@ public final class Gallery extends Activity implements Status.Listener {
         return Widgets.render(this,k,s,previewWidth(k),heights[k]);
     }
     @Override public void show(Status s) {
-        if(isFinishing() || isDestroyed()) return;
+        if(isFinishing() || isDestroyed() || Mac.host(this)==null) return;
         live.setChecked(LiveSync.enabled(this));
         detail.setText(!live.isChecked()?"Standard refresh · About 30 minutes":
                 LiveSync.connected()?"Connected · Pauses while locked":s.offline?"Reconnecting to your Mac…":"Pauses while locked");

@@ -1,0 +1,43 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/connectScroll" style="@style/Fill" android:clipToPadding="false"
+    android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="24dp" android:orientation="vertical" android:focusableInTouchMode="true">
+        <ImageView android:layout_width="62dp" android:layout_height="42dp"
+            android:src="@drawable/t3" android:layout_marginTop="12dp"
+            android:contentDescription="@string/initial"/>
+        <TextView android:id="@+id/connectTitle" style="@style/ConnectText" android:text="@string/connect_mac"
+            android:layout_marginTop="32dp" android:textColor="#F5F5F5" android:textSize="30sp"
+            android:fontFamily="sans-serif-medium" android:letterSpacing="-0.03"/>
+        <TextView android:id="@+id/connectSubtitle" style="@style/ConnectText"
+            android:layout_marginTop="8dp" android:text="@string/setup_subtitle"/>
+        <TextView style="@style/ConnectText" android:layout_marginTop="30dp" android:text="@string/mac_address"
+            android:textColor="#F5F5F5" android:fontFamily="sans-serif-medium"/>
+        <EditText android:id="@+id/macAddress" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="56dp" android:paddingHorizontal="16dp"
+            android:layout_marginTop="8dp" android:background="@drawable/connect_field"
+            android:singleLine="true" android:imeOptions="actionDone" android:importantForAutofill="no"
+            android:inputType="textUri|textNoSuggestions" android:textColor="#F5F5F5"
+            android:textColorHint="#909090" android:hint="@string/address_hint" android:textSize="16sp"/>
+        <TextView android:id="@+id/connectMessage" style="@style/ConnectText"
+            android:layout_marginTop="10dp" android:accessibilityLiveRegion="polite" android:visibility="gone"/>
+        <Button android:id="@+id/connectButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginTop="18dp"
+            android:background="@drawable/connect_button" android:text="@string/connect"
+            android:textColor="#060606" android:textAllCaps="false" android:textSize="16sp"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="32dp" android:orientation="vertical"
+            android:paddingHorizontal="18dp" android:paddingTop="16dp" android:paddingBottom="4dp"
+            android:background="@drawable/card">
+            <TextView style="@style/ConnectText" android:text="@string/setup_title"
+                android:fontFamily="sans-serif-medium" android:textColor="#F5F5F5"/>
+            <TextView style="@style/ConnectText" android:layout_marginTop="6dp" android:text="@string/setup_steps"/>
+            <TextView style="@style/ConnectText" android:id="@+id/setupGuide" android:text="@string/setup_link"
+                android:minHeight="48dp" android:gravity="center_vertical" android:textColor="#F5F5F5"
+                android:fontFamily="sans-serif-medium"/>
+        </LinearLayout>
+        <TextView style="@style/ConnectText" android:id="@+id/forgetMac" android:text="@string/forget_mac"
+            android:layout_marginTop="20dp" android:minHeight="48dp" android:gravity="center"
+            android:textColor="#FF8080" android:visibility="gone"/>
+    </LinearLayout>
+</ScrollView>

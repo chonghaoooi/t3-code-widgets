@@ -2,61 +2,51 @@
 
 [Home](../README.md) · [Widget gallery](widgets.md) · [Troubleshooting](#troubleshooting) · [Remove](#remove)
 
-The Mac runs T3 Code, builds an APK for your own device and serves a read-only feed. Keep the Mac awake, logged in and online when you want updates.
+[Download the Android APK](https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets.apk) · [Download the Mac kit](https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets-Mac.zip) · [Checksums](https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/SHA256SUMS)
+
+The same APK pairs with your own Mac. The Mac runs T3 Code and serves a read-only feed through Tailscale. Keep it awake, logged in and online when you want updates.
 
 ## Prerequisites
 
-| On the Mac | How to check |
-| --- | --- |
-| [T3 Code](https://github.com/pingdotgg/t3code) | Start the app once. The bridge expects `statev2.sqlite` and `environment-id` under `~/.t3/userdata/`. |
-| [Tailscale](https://tailscale.com/download/mac) and its CLI | Run `tailscale status`. Use a user account with MagicDNS and [Tailscale Serve](https://tailscale.com/kb/1312/serve) available. Use the same account on Android. |
-| Command Line Tools | Run `xcode-select --install` if missing. These provide the system Python 3 used by the bridge. No pip packages are needed. |
-| [JDK 17](https://adoptium.net/temurin/releases/?version=17) | Run `/usr/libexec/java_home -v 17` or set `JAVA_HOME` to the JDK home. |
-| [Android SDK](https://developer.android.com/studio) | In SDK Manager, install **Android SDK Platform 35**. Under **SDK Tools**, select **Show Package Details** and install **Android SDK Build-Tools 34.0.0**. Set `ANDROID_HOME` if the SDK is outside `~/Library/Android/sdk`. |
-
-On **Android 8 or newer**, connect [Tailscale](https://tailscale.com/download/android). For chat shortcuts and thread links, install [T3 Code](https://play.google.com/store/apps/details?id=com.t3tools.t3code) and connect it to the same Mac. Status widgets work independently. Scrolling through Agent history requires Android 12 or newer.
-
-## Build on the Mac
-
-Download the **Mac setup kit** and `SHA256SUMS` from the [latest release](https://github.com/chonghaoooi/t3-code-widgets/releases/latest). Save both to the same folder. To verify the ZIP, run `shasum -a 256 -c SHA256SUMS` there and look for **OK**.
-
-Unzip the kit. In Terminal, type `cd `, drag the extracted folder into Terminal and press Return. Check the prerequisites without installing anything.
-
-```sh
-./setup.sh --check
-```
-
-Check that ports **17453** on loopback and **9453** on Tailscale are free or already assigned to this bridge. Run `tailscale serve status` before setup if you host other services. The installer configures the HTTPS route on 9453.
-
-```sh
-./setup.sh
-```
-
-The first build downloads Gradle and Android dependencies. The script runs the Android tests and lint, signs and verifies the APK, then installs a macOS login agent. It publishes the APK and feed to your tailnet through Tailscale Serve. Follow any Tailscale prompts to enable HTTPS. The last line prints your private Android download link.
-
-<details>
-<summary>Build and install separately</summary>
-
-```sh
-./build.sh
-./bridge/install.sh
-```
-
-The build detects the Mac’s Tailscale DNS name. To override it, set `T3_WIDGET_HOST` to the hostname alone, without a scheme, path or port. The installer always serves from the local Mac. Running Gradle directly without a configured hostname produces a build with an unusable placeholder address.
-
-The installer copies the Python bridge and APK into `~/Library/Application Support/T3 Widgets/`. It registers `local.kenny.t3widgets` in the current user's LaunchAgents.
-
-</details>
+- **Mac** with [T3 Code](https://github.com/pingdotgg/t3code) and [Tailscale](https://tailscale.com/download/mac). Launch T3 Code once. The bridge reads `statev2.sqlite` and `environment-id` in `~/.t3/userdata/`.
+- **macOS Command Line Tools** for system Python and the optional QR preview. If needed, run `xcode-select --install` once. The Mac kit requires no Android developer tools or pip packages.
+- **Android 8 or later** with [Tailscale](https://tailscale.com/download/android). Sign in with the same user account on both devices. Use a tailnet with MagicDNS and [Tailscale Serve](https://tailscale.com/kb/1312/serve) available.
+- For chat shortcuts, install the [official T3 Code Android app](https://play.google.com/store/apps/details?id=com.t3tools.t3code) and connect it to the same Mac. Status widgets work independently. Scrolling through Agent history requires Android 12 or newer.
 
 ## Install on Android
 
-1. Open the private link on your phone while connected to Tailscale. Allow your browser to install the APK if Android asks. You can revoke that permission afterward.
-2. Open **T3 Widgets**. Wait for the gallery to show an update time, then tap **Add** under each widget you want.
-3. If your launcher doesn't offer pinning, hold an empty spot on the home screen, choose **Widgets → T3 Widgets** and drag a widget into place. See the [recommended layout](widgets.md).
+Download **T3-Widgets.apk** from the [latest release](https://github.com/chonghaoooi/t3-code-widgets/releases/latest). Tap the download to install. Allow your browser to install this APK if Android asks. You can revoke that permission afterward. Open **T3 Widgets**. It waits for you to choose a Mac before starting updates.
 
-### Upgrade
+## Set up the Mac
 
-Download the new kit on the **same Mac and user account**, run `./setup.sh` from the new folder, then open the private link on Android and choose **Update**. This updates the bridge and keeps pinned widgets in place. Back up the signing key and password in `~/.android/t3-widgets/` securely. Android requires the original signing key to update an existing installation.
+1. Download and unzip **T3-Widgets-Mac.zip**. In Terminal, type `cd` followed by a space, drag the extracted folder into Terminal and press Return.
+2. Run `./setup.sh`. For a check without installing, run `./setup.sh --check` first.
+3. Follow any Tailscale prompts to enable HTTPS. The installer prints the Mac’s full Tailscale name and a private link. It also generates a QR code locally and opens it in Preview when available.
+
+The installer copies the bridge into `~/Library/Application Support/T3 Widgets/` and registers a login agent named `local.kenny.t3widgets`. It uses **17453** on loopback and **9453** on Tailscale. Run `tailscale serve status` to check for conflicting services. The setup script leaves an unrelated route on that port alone.
+
+## Connect the phone
+
+<img src="images/connect.png" width="300" alt="T3 Widgets asking for the Mac’s Tailscale address with a Connect button">
+
+- **Scan** the QR with the phone’s camera. Open the private page and tap **Open T3 Widgets**. The link fills in the address. Check that it matches your Mac and tap **Connect**.
+- **Or type** the full Tailscale name, such as `studio.example.ts.net`, into the app and tap **Connect**. The installer’s HTTPS link works too.
+
+The app checks the Mac’s HTTPS certificate and requests a valid snapshot before saving the address. It uses HTTPS on port 9453 with redirects disabled. It never needs your T3 or Tailscale password.
+
+When the gallery opens, tap **Add** for each widget. If your launcher doesn't offer pinning, hold an empty spot on the home screen and choose **Widgets → T3 Widgets**. See the [recommended layout](widgets.md).
+
+## Switch or forget a Mac
+
+Tap **Mac** next to **Refresh** in the gallery. Enter a different address and choose **Switch Mac**. The previous connection stays in place if verification fails. A successful switch replaces the cached snapshot and reconnects the pinned widgets. **Forget this Mac** clears the address and cached data on the phone and stops background updates. The Mac bridge keeps running until you [remove it](#remove).
+
+## Upgrade
+
+Install the latest APK over the current app and select **Update**. If you used 1.9, enter the Mac’s Tailscale name or paste the private APK link from the old installer the first time. The 1.9 bridge supports manual connection. Run the new Mac kit to add QR setup. Later versions remember your selected Mac.
+
+If you built an older APK with your own signing key, Android cannot update it with a differently signed public APK. To preserve pinned widgets, [build from source](../CONTRIBUTING.md) with the original key. Alternatively, remove the self-built app and install the public APK, then add the widgets again. Uninstalling clears the phone cache and layout.
+
+## Optional Codex usage
 
 For Codex credits, sign in to the Codex CLI on the Mac. The bridge invokes the read-only `account/rateLimits/read` request over local stdio. It looks for `codex` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and the login agent's PATH. Other widgets work without the CLI.
 
@@ -65,11 +55,11 @@ For Codex credits, sign in to the Codex CLI on the Mac. The bridge invokes the r
 | Symptom | Try this |
 | --- | --- |
 | The private link won't open or returns 403 | Check that both devices are connected under the same Tailscale login. Check `tailscale serve status` for HTTPS port 9453. |
-| The app says **Offline** | Wake the Mac, open T3 Code, then tap the refresh arrow. If the Mac’s Tailscale name changed, rebuild and update the APK. |
+| The app says **Offline** | Wake the Mac, open T3 Code, then tap the refresh arrow. If the Mac’s name changed, rerun setup and use **Mac** to switch addresses. |
 | The stream stopped after a restart | Tap the T3 mark to reopen the gallery. Check Android’s background restrictions and the **Automatic updates** switch. |
 | An older widget won't shrink | Remove that home screen widget, then add it again. Some launchers cache the old minimum width. |
 | Limits are missing or marked **Saved** | Check the default accounts in T3 Code’s Usage view on the Mac. See [how readings expire](widgets.md#credits-and-limits). |
-| Android refuses an update | Check the app version and restore the original signing key before rebuilding. Uninstalling clears pinned widgets and the local cache. |
+| Android refuses an update | Check the [signing and upgrade notes](#upgrade). |
 
 ## Updates and battery
 
@@ -81,7 +71,7 @@ For less frequent updates, turn off **Automatic updates**. All data widgets shar
 
 ## Privacy
 
-The bridge opens T3’s SQLite database read-only. It listens on `127.0.0.1:17453` and trusts the identity header supplied by Tailscale Serve. **Keep that port local.** The bridge compares the Tailscale login with a hash of the owner’s login. Always use Serve for this endpoint and keep the APK, URL, QR codes and signing files private.
+The bridge opens T3’s SQLite database read-only. It listens on `127.0.0.1:17453` and trusts the identity header supplied by Tailscale Serve. **Keep that port local.** The bridge compares the Tailscale login with a hash of the owner’s login. Always use Serve for this endpoint. Keep your Mac’s address, private link and QR code private. The public APK carries no preset machine address.
 
 | Requested by | Data sent to the phone |
 | --- | --- |

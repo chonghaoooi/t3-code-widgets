@@ -22,6 +22,7 @@ import org.robolectric.annotation.GraphicsMode;
 public class GalleryTest {
     @Test public void galleryOpensWithCachedData() throws Exception {
         Context c=RuntimeEnvironment.getApplication();
+        Status.prefs(c).edit().putString(Mac.PREF,"studio.example.ts.net").apply();
         Status s=WidgetTest.sample();
         Status.prefs(c).edit().putString("json",s.data.toString()).putLong("at",s.synced).commit();
         Gallery g=Robolectric.buildActivity(Gallery.class).create().get();

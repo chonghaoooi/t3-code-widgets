@@ -11,6 +11,40 @@ from credits import CreditCache, balance, reading
 from agent import timeline
 
 class FeedTest(unittest.TestCase):
+    def test_private_connect_page_uses_installed_host_only(self):
+        from feed import Handler, ThreadingHTTPServer
+        import hashlib
+        import threading
+        from http.client import HTTPConnection
+        server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+        server.owner=hashlib.sha256(b"fixture").hexdigest()
+        server.mac="studio.example.ts.net"
+        thread=threading.Thread(target=server.serve_forever,kwargs={"poll_interval":0.01},daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        for user,expected in [("",403),("other",403),("fixture",200)]:
+            conn=HTTPConnection(*server.server_address,timeout=2)
+            conn.request("GET","/connect",headers={"Tailscale-User-Login":user,"Host":"wrong.example.ts.net"})
+            reply=conn.getresponse()
+            body=reply.read().decode()
+            conn.close()
+            self.assertEqual(reply.status,expected)
+            self.assertIn("no-store",reply.getheader("Cache-Control"))
+            self.assertEqual(reply.getheader("Referrer-Policy"),"no-referrer")
+            self.assertNotIn("wrong.example.ts.net",body)
+            self.assertEqual("studio.example.ts.net" in body,user=="fixture")
+            if user=="fixture":
+                self.assertIn('href="t3widgets://connect/studio.example.ts.net"',body)
+                self.assertNotIn("environment",body)
+
+    def test_connect_page_requires_machine_dns(self):
+        from feed import connect_page
+        for host in ("bad", "a.test.ts.net:9453","https://mac.example.ts.net","host.example.org",
+                     "x-1..ts.net","-a.example.ts.net","<b>x</b>.example.ts.net"):
+            with self.assertRaises(ValueError):
+                connect_page(host)
+
     def test_status_groups(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)

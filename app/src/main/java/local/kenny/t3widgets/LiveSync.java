@@ -44,16 +44,18 @@ public class LiveSync extends Service implements DeviceStream.Listener {
         if(!on) c.stopService(new Intent(c,LiveSync.class));
     }
     static boolean startIfEnabled(Context c) {
-        if(!enabled(c)) return false;
+        if(Mac.host(c)==null || !enabled(c)) return false;
         if(active()) return true;
         try { return c.startForegroundService(new Intent(c,LiveSync.class))!=null; }
         catch(IllegalStateException | SecurityException ex) { return false; }
     }
     public static final class Restore extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent i) {
-            if((Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) ||
-                    Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) && Widgets.hasDataWidgets(c)
-                    && !startIfEnabled(c)) RefreshJob.configure(c);
+            if(!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) &&
+                    !Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) return;
+            // Old versions only knew a compile-time host. Clear stale launcher data on upgrade.
+            if(Mac.host(c)==null) { Status.changeMac(c,null,null); return; }
+            if(Widgets.hasDataWidgets(c) && !startIfEnabled(c)) RefreshJob.configure(c);
         }
     }
 
@@ -75,7 +77,7 @@ public class LiveSync extends Service implements DeviceStream.Listener {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         if(intent!=null && STOP.equals(intent.getAction())) setEnabled(this,false);
-        if(!enabled(this)) { stopSelf(); return START_NOT_STICKY; }
+        if(Mac.host(this)==null || !enabled(this)) { stopSelf(); return START_NOT_STICKY; }
         if(active()) return START_STICKY;
         try {
             if(Build.VERSION.SDK_INT>=29)
@@ -109,8 +111,15 @@ public class LiveSync extends Service implements DeviceStream.Listener {
             else if(unlocked(c)) resumeUpdates();
         }
     };
+    static void macChanged() {
+        LiveSync service=instance;
+        if(service==null) return;
+        service.pauseUpdates();
+        if(Mac.host(service)==null) service.stopSelf();
+        else if(unlocked(service)) service.resumeUpdates();
+    }
     private void resumeUpdates() {
-        if(awake || instance!=this || !enabled(this)) return;
+        if(awake || instance!=this || !enabled(this) || Mac.host(this)==null) return;
         awake=true;
         delay=2000;
         watchNetwork();
@@ -201,7 +210,7 @@ public class LiveSync extends Service implements DeviceStream.Listener {
             Status.disconnected(this);
             return;
         }
-        stream=new DeviceStream(this,Widgets.wantsCredits(this),Widgets.wantsAgent(this),Widgets.wantsLimits(this));
+        stream=new DeviceStream(this,Mac.host(this),Widgets.wantsCredits(this),Widgets.wantsAgent(this),Widgets.wantsLimits(this));
         openStream(stream);
     }
     @Override public void receive(String data) {

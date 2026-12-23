@@ -26,8 +26,10 @@ final class DeviceStream {
     private volatile boolean closed;
     private static final ExecutorService IO=Executors.newCachedThreadPool();
 
+    private final String host;
     final boolean credits,agent,limits;
-    DeviceStream(Listener listener,boolean credits,boolean agent,boolean limits) {
+    DeviceStream(Listener listener,String host,boolean credits,boolean agent,boolean limits) {
+        this.host=host;
         this.listener=listener;
         this.credits=credits;
         this.agent=agent;
@@ -41,7 +43,7 @@ final class DeviceStream {
     }
     private void read() {
         try {
-            URL events=new URL(new URL(BuildConfig.ENDPOINT),"events");
+            URL events=new URL(new URL(Mac.endpoint(host)),"events");
             HttpsURLConnection c=(HttpsURLConnection)events.openConnection();
             socket=c;
             if(closed) return;
@@ -62,7 +64,7 @@ final class DeviceStream {
                 while(!closed) {
                     String data=readEvent(input);
                     if(data==null) continue; // Keepalives need no work on the UI thread.
-                    Status.decode(data);
+                    Status.parse(data);
                     main.post(()->{ if(!closed) listener.receive(data); });
                 }
             }

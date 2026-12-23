@@ -86,13 +86,14 @@ final class Status {
     private static JSONObject withAgent;
     static void clearAgent() { withAgent=null; }
     static Status cached(Context ctx) {
+        if(Mac.host(ctx)==null) return new Status(null,0,false);
         SharedPreferences p=prefs(ctx);
         JSONObject data=withAgent;
         if(data==null) try { data=decode(p.getString("json","")); } catch(JSONException ignored) { }
         return new Status(data, p.getLong("at",0),p.getBoolean("failed",false));
     }
-    private static String fetch(boolean credits,boolean agent,boolean limits) throws IOException, JSONException {
-        HttpsURLConnection con=(HttpsURLConnection)new URL(BuildConfig.ENDPOINT).openConnection();
+    static String fetch(String host,boolean credits,boolean agent,boolean limits) throws IOException, JSONException {
+        HttpsURLConnection con=(HttpsURLConnection)new URL(Mac.endpoint(host)).openConnection();
         con.setConnectTimeout(3200);
         con.setReadTimeout(3200);
         con.setInstanceFollowRedirects(false);
@@ -102,7 +103,9 @@ final class Status {
         if(agent) con.setRequestProperty("X-T3-Agent","1");
         con.setUseCaches(false);
         try {
-            if(con.getResponseCode()!=200) throw new IOException("Unavailable");
+            int code=con.getResponseCode();
+            if(code==403) throw new SecurityException("Different Tailscale account");
+            if(code!=200) throw new IOException("Unavailable");
             try(InputStream input=con.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
                 byte[] buffer=new byte[4096];
                 int n;
@@ -111,7 +114,7 @@ final class Status {
                     if(out.size()>65536) throw new IOException("Oversized snapshot");
                 }
                 String body=new String(out.toByteArray(),StandardCharsets.UTF_8);
-                decode(body);
+                parse(body);
                 return body;
             }
         } finally { con.disconnect(); }
@@ -161,19 +164,42 @@ final class Status {
         }
     }
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
-    private static final List<Runnable> callbacks=new ArrayList<>();
+    private static List<Runnable> callbacks=new ArrayList<>();
+
+    // Only switch after the candidate Mac has returned a valid snapshot.
+    // Invalidate pending reads so an old response can never restore a previous Mac.
+    static void changeMac(Context c,String host,String snapshot) {
+        if(host!=null) Mac.endpoint(host);
+        revision++;
+        List<Runnable> previous=callbacks;
+        callbacks=new ArrayList<>();
+        withAgent=null;
+        decoded=null;
+        decodedBody=null;
+        prefs(c).edit().clear().putBoolean("live",LiveSync.enabled(c)).putString(Mac.PREF,host).apply();
+        Widgets.resetSession();
+        LiveSync.macChanged();
+        RefreshJob.configure(c);
+        if(host!=null && snapshot!=null) accept(c,snapshot);
+        else publish(c);
+        for(Runnable callback:previous) callback.run();
+    }
     static void refresh(Context c,Runnable done) {
         Context ctx=c.getApplicationContext();
+        String host=Mac.host(ctx);
+        if(host==null) { done.run(); return; }
+        List<Runnable> request=callbacks;
         callbacks.add(done);
         if(callbacks.size()!=1) return;
         long start=revision;
         boolean credits=Widgets.wantsCredits(ctx), agent=Widgets.wantsAgent(ctx), limits=Widgets.wantsLimits(ctx);
         IO.execute(()->{
             String response=null;
-            try { response=fetch(credits,agent,limits); }
+            try { response=fetch(host,credits,agent,limits); }
             catch(IOException | JSONException | SecurityException ignored) {}
             String result=response;
             new Handler(Looper.getMainLooper()).post(()->{
+                if(request!=callbacks) return;
                 List<Runnable> completed=new ArrayList<>(callbacks);
                 callbacks.clear();
                 try {

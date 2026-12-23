@@ -3,6 +3,7 @@ package local.kenny.t3widgets;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import android.content.Intent;
+import android.content.Context;
 import android.net.ConnectivityManager;
 import android.os.Looper;
 import org.junit.Test;
@@ -28,6 +29,21 @@ public class MacStreamTest {
     }
     @Test public void connectsOverTailscale() throws Exception {
         org.junit.Assume.assumeTrue("1".equals(System.getenv("T3_TEST_DEVICE")));
+        String host=Mac.address(System.getenv("T3_WIDGET_HOST"));
+        assertNotNull("Expected a Tailscale machine name",host);
+        Context c=org.robolectric.RuntimeEnvironment.getApplication();
+        Intent link=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("t3widgets://connect/"+host));
+        ConnectMac screen=Robolectric.buildActivity(ConnectMac.class,link).setup().get();
+        assertNull(Mac.host(c));
+        screen.findViewById(R.id.connectButton).performClick();
+        long until=System.currentTimeMillis()+12000;
+        while(!screen.isFinishing() && System.currentTimeMillis()<until) {
+            Thread.sleep(100);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertTrue("Expected verified Mac connection",host.equals(Mac.host(c)));
+        assertNotNull(Status.cached(c).data);
+        assertEquals(Gallery.class.getName(),shadowOf(screen).getNextStartedActivity().getComponent().getClassName());
         Status.Listener visible=s->{};
         Status.subscribe(visible);
         ServiceController<LiveSync> controller=Robolectric.buildService(LiveSync.class).create();

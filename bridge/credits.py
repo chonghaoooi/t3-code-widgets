@@ -65,7 +65,7 @@ def read_codex():
                                   "/usr/local/bin", env.get("PATH", os.defpath)])
     messages = [
         {"method": "initialize", "id": 1,
-         "params": {"clientInfo": {"name": "t3_widgets", "version": "1.9"}}},
+         "params": {"clientInfo": {"name": "t3_widgets", "version": "1.10"}}},
         {"method": "initialized"},
         {"method": "account/rateLimits/read", "id": 2, "params": {"excludeResetCreditDetails": True}},
     ]

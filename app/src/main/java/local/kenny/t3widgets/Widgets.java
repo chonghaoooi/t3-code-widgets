@@ -52,6 +52,7 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     @Override public void onReceive(Context c,Intent i) {
         super.onReceive(c,i);
+        if(Mac.host(c)==null) return;
         if (SYNC.equals(i.getAction()) || (kind!=NEW && AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(i.getAction())
                 && !LiveSync.active() && LiveSync.unlocked(c))) {
             PendingResult pending=goAsync();
@@ -121,6 +122,13 @@ public abstract class Widgets extends AppWidgetProvider {
         for(int id:ids) updateOne(c,m,id,k,s,m.getAppWidgetOptions(id));
     }
     private static void updateOne(Context c,AppWidgetManager m,int id,int k,Status s,Bundle opts) {
+        if(k!=NEW && Mac.host(c)==null) {
+            RemoteViews prompt=layout(c,R.layout.connect_widget);
+            prompt.setOnClickPendingIntent(R.id.card,LiveSync.gallery(c));
+            m.updateAppWidget(id,prompt);
+            drawn.remove(id);
+            return;
+        }
         boolean landscape=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int minHeight=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
         int maxHeight=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,minHeight);

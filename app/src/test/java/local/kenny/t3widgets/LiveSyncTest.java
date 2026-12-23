@@ -49,6 +49,7 @@ public class LiveSyncTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds));
     }
     @Before public void setup() {
+        Status.prefs(c).edit().putString(Mac.PREF,"studio.example.ts.net").apply();
         controller=Robolectric.buildService(Probe.class).create();
         service=controller.get();
         Status.subscribe(listener);

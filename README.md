@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/chonghaoooi/t3-code-widgets/releases/latest">Get the Mac setup kit</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets.apk">Download Android APK</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets-Mac.zip">Mac setup kit</a></strong> &nbsp; · &nbsp;
   <a href="docs/setup.md">Install guide</a> &nbsp; · &nbsp;
   <a href="docs/widgets.md">All 14 widgets</a> &nbsp; · &nbsp;
   <a href="CHANGELOG.md">What's new</a>
@@ -36,13 +37,14 @@ On a four-column grid, give Agent and Recent threads two columns each. Stretch D
 
 ## Install
 
-Start on a **Mac running T3 Code**. Sign in to the same Tailscale account on the Mac and phone. You'll need JDK 17, Android SDK 35, Build-Tools 34.0.0 and the macOS Command Line Tools. [Check the prerequisites](docs/setup.md#prerequisites).
+One APK works with any supported Mac. You can switch Macs from the gallery. No Android SDK, Java or personal signing key is needed.
 
-1. Download and unzip the [latest Mac setup kit](https://github.com/chonghaoooi/t3-code-widgets/releases/latest). In Terminal, open the extracted folder and run `./setup.sh`.
-2. Open the **private download link** it prints on your Android phone. Install the APK and open **T3 Widgets**.
-3. Tap **Add** for each widget. Hold a widget and drag its edges to resize it.
+1. **On Android 8 or later**, [download the signed APK](https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets.apk), install **T3 Widgets** and sign in to [Tailscale](https://tailscale.com/download/android).
+2. **On your Mac**, open T3 Code and sign in to the same Tailscale account. Unzip the [Mac kit](https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets-Mac.zip) and run `./setup.sh` from that folder in Terminal.
+3. **Connect** by scanning the QR code with your phone’s camera. Tap **Open T3 Widgets**, check the address and tap **Connect**. You can also enter the address printed in Terminal.
+4. Tap **Add** for each widget. Hold and drag its edges to resize it.
 
-Each APK includes your Mac’s Tailscale hostname. The kit builds and signs it locally, then starts a read-only bridge on your Mac. Keep the APK, download link and signing key private.
+Already running the 1.9 bridge? Enter your Mac’s full Tailscale name or paste your old private APK link in the new app. [See upgrade instructions](docs/setup.md#upgrade).
 
 ## Updates and privacy
 

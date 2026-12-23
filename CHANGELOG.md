@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10](https://github.com/chonghaoooi/t3-code-widgets/releases/tag/v1.10) · December 23, 2026
+
+- Download a signed Android APK and connect it to your own Mac. The Mac kit now installs only the bridge.
+- Scan the Mac’s QR code or enter its Tailscale name. T3 Widgets checks the feed before saving a connection.
+- Use **Mac** in the gallery to switch or forget a machine. Until setup finishes, pinned widgets open the connection screen and background updates stay off.
+- Existing 1.9 bridges support manual pairing. [Read the upgrade guide](docs/setup.md#upgrade).
+
 ## [1.9](https://github.com/chonghaoooi/t3-code-widgets/releases/tag/v1.9) · December 23, 2026
 
 Changes since the previous published source at [1.5](https://github.com/chonghaoooi/t3-code-widgets/commit/89dffcdaf8cc7bb6327fe101e54b63f069fe6e10).

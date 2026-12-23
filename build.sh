@@ -8,11 +8,11 @@ if [[ -z "${JAVA_HOME:-}" && -f local.properties ]]; then
 fi
 export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
 export PATH="$JAVA_HOME/bin:$PATH"
-if [[ -z "${T3_WIDGET_HOST:-}" ]]; then
+# Only the optional device test needs the Mac address. Never compile it into an APK.
+if [[ "${T3_TEST_DEVICE:-}" == 1 && -z "${T3_WIDGET_HOST:-}" ]]; then
   T3_WIDGET_HOST=$(tailscale status --json | /usr/bin/python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+  export T3_WIDGET_HOST
 fi
-: "${T3_WIDGET_HOST:?Connect to Tailscale or set T3_WIDGET_HOST}"
-export T3_WIDGET_HOST
 if (( $# )); then
   exec ./gradlew "$@"
 fi
@@ -28,4 +28,4 @@ fi
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 apk=app/build/outputs/apk/release/app-release.apk
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$apk"
-cp "$apk" T3-Widgets.apk
+echo "Signed APK   $apk"

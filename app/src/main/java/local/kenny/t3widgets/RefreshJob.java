@@ -15,7 +15,7 @@ public final class RefreshJob extends JobService {
     static void configure(Context c) {
         JobScheduler jobs=c.getSystemService(JobScheduler.class);
         boolean scheduled=jobs.getPendingJob(ID)!=null;
-        if(LiveSync.active() || !Widgets.hasDataWidgets(c)) {
+        if(Mac.host(c)==null || LiveSync.active() || !Widgets.hasDataWidgets(c)) {
             if(scheduled) jobs.cancel(ID);
         } else if(!scheduled) {
             jobs.schedule(new JobInfo.Builder(ID,new ComponentName(c,RefreshJob.class))
@@ -24,7 +24,7 @@ public final class RefreshJob extends JobService {
         }
     }
     @Override public boolean onStartJob(JobParameters params) {
-        if(LiveSync.active() || !Widgets.hasDataWidgets(this)) return false;
+        if(Mac.host(this)==null || LiveSync.active() || !Widgets.hasDataWidgets(this)) return false;
         running=params;
         Status.refresh(this,()->{
             if(running==params) {

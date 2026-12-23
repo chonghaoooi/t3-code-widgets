@@ -2,8 +2,6 @@ plugins { id 'com.android.application' version '8.7.3' }
 
 def keyDir = new File(System.getProperty("user.home"), ".android/t3-widgets")
 def hasKey = new File(keyDir, 'release.p12').isFile() && new File(keyDir, 'password').isFile()
-def host = providers.environmentVariable('T3_WIDGET_HOST').getOrElse('widget-host.invalid')
-if (!(host ==~ /[a-zA-Z0-9.-]+/)) throw new GradleException('Expected T3_WIDGET_HOST to be a DNS name')
 android {
     namespace 'local.kenny.t3widgets'
     compileSdk 35
@@ -11,11 +9,9 @@ android {
         applicationId 'local.kenny.t3widgets'
         minSdk 26
         targetSdk 35
-        versionCode 10
-        versionName '1.9'
-        buildConfigField "String", "ENDPOINT", groovy.json.JsonOutput.toJson("https://${host}:9453/v1/status".toString())
+        versionCode 11
+        versionName '1.10'
     }
-    buildFeatures { buildConfig true }
     signingConfigs {
         if (hasKey) local {
             storeFile new File(keyDir, 'release.p12')

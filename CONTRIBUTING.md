@@ -15,6 +15,10 @@ python3 -B bridge/test_feed.py
 - The Python bridge tests use a temporary SQLite database to check thread ordering, transcript filtering, event framing, timestamp batching, heartbeats and usage caching.
 - For an optional end-to-end check after [installing your own bridge](docs/setup.md), run `T3_TEST_DEVICE=1 ./build.sh :app:testDebugUnitTest --rerun-tasks` on the Mac. This exercises the real connection and is skipped in CI.
 
+## Build your own signed APK
+
+Run `./build.sh` on macOS with the developer tools above. It generates a local signing key under `~/.android/t3-widgets/` if one does not exist, verifies the APK and prints its path. Retain this key for updates. Machine addresses are chosen on the phone. Only the optional device test uses `T3_WIDGET_HOST`.
+
 ## Before opening a pull request
 
 Test narrow and wide widgets and include a sample preview for visual changes. Check the offline and empty states too. Use the existing shared connection for new data and request sensitive fields only when needed.

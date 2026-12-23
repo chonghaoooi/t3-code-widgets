@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import sqlite3
+import re
 from urllib.parse import urlsplit
 from credits import CreditCache, tightest
 from agent import timeline
@@ -285,6 +286,32 @@ def changes(read=snapshot, interval=2, heartbeat=20, efficient=False):
             deadline=now+heartbeat
         time.sleep(interval)
 
+def valid_host(host):
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    return re.fullmatch(rf"{label}\.{label}\.ts\.net", host) is not None
+
+
+def connect_page(host):
+    # Use only the Mac name saved at installation. Never reflect a request header.
+    if not valid_host(host):
+        raise ValueError("Invalid Tailscale address")
+    return ("""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect T3 Widgets</title>
+<style>
+body{background:#0a0a0a;color:#f5f5f5;font:16px/1.5 system-ui;margin:12vh auto;padding:0 24px;max-width:410px}
+h1{font-size:30px;letter-spacing:-1px;margin:36px 0 10px}p{color:#aaa}
+strong{font-size:24px}a{color:white;text-decoration:none}
+section{background:#171717;border:1px solid #333;border-radius:14px;padding:16px;overflow-wrap:anywhere;user-select:all}
+.button{display:block;background:white;color:black;font-weight:600;text-align:center;border-radius:28px;padding:14px;margin-top:24px}
+</style><body><strong>T3 Widgets</strong><h1>Connect your Mac</h1>
+<p>Check the address, then confirm the connection in the app. You can also paste this address manually.</p>
+<section>""" + host + """</section>
+<a class="button" href="t3widgets://connect/""" + host + """">Open T3 Widgets</a>
+<p>Need the app? <a href="https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets.apk">Download the APK ↗</a></p>
+</body></html>""").encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "T3Widgets"
     sys_version = ""
@@ -298,7 +325,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "private, no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
         if mime == "application/vnd.android.package-archive":
             self.send_header("Content-Disposition", 'attachment; filename="T3-Widgets.apk"')
         self.end_headers()
@@ -339,6 +367,8 @@ class Handler(BaseHTTPRequestHandler):
         if not login or not hmac.compare_digest(hashlib.sha256(login.encode()).hexdigest(), self.server.owner):
             return self.reply(403, b"Connect through Tailscale using the owner's account.")
         path = urlsplit(self.path).path
+        if path == "/connect":
+            return self.reply(200, connect_page(self.server.mac), "text/html; charset=utf-8")
         if path == "/" + APK and (ROOT/APK).is_file():
             return self.reply(200, (ROOT/APK).read_bytes(), "application/vnd.android.package-archive")
         if self.headers.get("X-T3-Widgets") != "1":
@@ -360,4 +390,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.owner = (ROOT/"owner.sha256").read_text().strip()
+    server.mac = (ROOT/"mac-host").read_text().strip()
     server.serve_forever()

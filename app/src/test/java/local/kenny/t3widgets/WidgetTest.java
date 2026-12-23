@@ -108,6 +108,7 @@ public class WidgetTest {
         }
     }
     @Test public void renderAllSizes() throws Exception {
+        Status.prefs(c).edit().putString(Mac.PREF,"studio.example.ts.net").apply();
         Status s=sample();
         org.robolectric.android.controller.ServiceController<LiveSyncTest.Probe> controller=
                 org.robolectric.Robolectric.buildService(LiveSyncTest.Probe.class).create();

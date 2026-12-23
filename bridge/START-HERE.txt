@@ -1,0 +1,26 @@
+T3 Widgets for Mac
+==================
+
+1. Start T3 Code on your Mac. Sign in to the same Tailscale account
+   on this Mac and your Android phone.
+
+2. In Terminal, type cd followed by a space, drag the extracted
+   T3-Widgets-Mac folder into Terminal, and press Return. Run the following command.
+
+   ./setup.sh
+
+   This installs a login agent for this Mac and starts Tailscale Serve
+   on HTTPS port 9453. You can run ./setup.sh --check first.
+
+3. Install T3 Widgets on your Android phone from
+   https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets.apk
+
+4. Scan the QR with your phone camera, open the private link, tap
+   Open T3 Widgets and confirm the Mac address. Or enter the address
+   printed in Terminal directly in T3 Widgets and tap Connect.
+
+5. Open T3 Widgets and tap Add. Keep the Mac awake and Tailscale
+   connected. You can switch Macs in the app using the Mac button.
+
+For help and removal instructions, see
+https://github.com/chonghaoooi/t3-code-widgets/blob/main/docs/setup.md
