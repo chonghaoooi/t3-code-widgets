@@ -36,6 +36,8 @@ public class MacStreamTest {
             org.robolectric.shadows.ShadowConnectivityManager network=
                     shadowOf(service.getSystemService(ConnectivityManager.class));
             int baseline=network.getNetworkCallbacks().size();
+            shadowOf(android.appwidget.AppWidgetManager.getInstance(service.getApplicationContext()))
+                    .bindAppWidgetId(111,Widgets.provider(service,Artwork.AGENT));
             service.onStartCommand(new Intent(service,LiveSync.class),0,1);
             waitForLive();
             assertEquals(baseline+1,network.getNetworkCallbacks().size());
@@ -49,6 +51,10 @@ public class MacStreamTest {
             assertEquals(baseline+1,network.getNetworkCallbacks().size());
             Status s=Status.cached(service);
             assertFalse(s.offline);
+            assertTrue(s.data.has("agent"));
+            assertFalse(Status.parse(Status.prefs(service).getString("json","")).has("agent"));
+            assertNotNull(s.data.optJSONObject("codexCredits"));
+            assertNotNull(s.data.optJSONObject("limits"));
             assertNotNull(s.data.getJSONArray("models"));
             assertEquals(7,s.days().length);
             assertNotNull(s.data.getJSONArray("finished"));

@@ -62,7 +62,7 @@ public class LiveSync extends Service implements DeviceStream.Listener {
         return PendingIntent.getActivity(c,0,i,PendingIntent.FLAG_IMMUTABLE);
     }
     private Notification notification() {
-        NotificationChannel channel=new NotificationChannel(CHANNEL,"Live widgets",NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel=new NotificationChannel(CHANNEL,"Widget updates",NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         PendingIntent pause=PendingIntent.getService(this,0,
@@ -157,12 +157,26 @@ public class LiveSync extends Service implements DeviceStream.Listener {
     // Leave enough time for a launcher to finish pinning a new widget.
     static void consumersChanged() {
         if(!active()) return;
+        // Subscribe immediately when the gallery opens or a new data source is pinned.
+        // Defer dropping it to avoid a reconnect while the launcher pins it.
+        DeviceStream current=instance.stream;
+        if(current!=null && ((!current.credits && Widgets.wantsCredits(instance))
+                || (!current.limits && Widgets.wantsLimits(instance))
+                || current.agent!=Widgets.wantsAgent(instance))) {
+            instance.closeStream();
+            instance.connect();
+        }
         instance.main.removeCallbacks(instance.check);
         instance.main.postDelayed(instance.check,30000);
         if(connected()) instance.scheduleClock();
     }
     private void checkConsumers() {
         if(!enabled(this) || (!Status.galleryVisible() && !Widgets.hasDataWidgets(this))) stopSelf();
+        else if(stream!=null && ((stream.credits && !Widgets.wantsCredits(this))
+                || (stream.limits && !Widgets.wantsLimits(this)))) {
+            closeStream();
+            connect();
+        }
     }
     private void updateAges() {
         if(!awake || !connected) return;
@@ -187,7 +201,7 @@ public class LiveSync extends Service implements DeviceStream.Listener {
             Status.disconnected(this);
             return;
         }
-        stream=new DeviceStream(this);
+        stream=new DeviceStream(this,Widgets.wantsCredits(this),Widgets.wantsAgent(this),Widgets.wantsLimits(this));
         openStream(stream);
     }
     @Override public void receive(String data) {

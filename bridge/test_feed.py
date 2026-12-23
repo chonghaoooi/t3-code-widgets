@@ -5,7 +5,10 @@ import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
-from feed import snapshot, changes
+import json
+from feed import snapshot, changes, widget_status, encode, dashboard_limits
+from credits import CreditCache, balance, reading
+from agent import timeline
 
 class FeedTest(unittest.TestCase):
     def test_status_groups(self):
@@ -60,6 +63,15 @@ class FeedTest(unittest.TestCase):
             self.assertEqual(len(status['recent']),3)
             self.assertEqual([x['state'] for x in status['recentThreads']],['Approval','Question','Running','Failed'])
             self.assertTrue(all(set(x)=={'id','title','state','changed'} for x in status['recentThreads']))
+            self.assertNotIn('agent',status)
+            with sqlite3.connect(path/'statev2.sqlite') as db:
+                db.execute("alter table orchestration_v2_projection_turn_items add column ordinal")
+                db.execute("alter table orchestration_v2_projection_turn_items add column parent_item_id")
+                db.execute("insert into orchestration_v2_projection_turn_items values(?,?,?,?,?,?,?,?)",
+                           ('2-1','assistant_message','completed','{"text":"Testing now"}','2','1',12,None))
+            active=snapshot(path,include_agent=True)['agent']
+            self.assertEqual(active['id'],'2')
+            self.assertEqual(active['lines'],[{'text':'Testing now'}])
             self.assertEqual(status['failedToday'],1)
             self.assertAlmostEqual(status['medianSeconds'],120,delta=1)
             self.assertEqual(status['models'],[{'model':'Default','runs':1}])
@@ -110,7 +122,7 @@ class FeedTest(unittest.TestCase):
                 insert into orchestration_v2_projection_runtime_requests values
                   ('new0','pending','file-change','1'),('new0','pending','user_input','2'),
                   ('new1','pending','mcp-elicitation','1'),('new2','pending','permission','1');
-                insert into orchestration_v2_projection_turn_items values
+                insert into orchestration_v2_projection_turn_items(run_id,type,status,payload_json,thread_id,updated_at) values
                   ('new3','secret_request','waiting','{}','new3','1'),
                   ('new4','secret_request','waiting','{}','new4','1'),
                   ('new5','link_request','waiting','{}','new5','1'),
@@ -119,6 +131,42 @@ class FeedTest(unittest.TestCase):
                 """)
             self.assertEqual([x['state'] for x in snapshot(path)['recentThreads']],
                              ['Approval','Approval','Approval','Question','Interrupted','Question','Rolled back','Idle'])
+            self.assertEqual(snapshot(path)['counts']['inbox'],8)
+            with sqlite3.connect(path/'statev2.sqlite') as db:
+                db.execute("delete from orchestration_v2_projection_runtime_requests")
+            status=snapshot(path)
+            self.assertEqual([(x['id'],x['waiting']) for x in status['inbox'][:2]],[('new3','1'),('new5','1')])
+
+    def test_limits_only_export_tightest_fresh_default_window(self):
+        now=dt.datetime(2026,1,1,tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            self.assertEqual(dashboard_limits(root,now),{})
+            sample={'account':'private','usageLimits':{'checkedAt':'2026-01-01T00:00:00.000Z','windows':[
+                {'kind':'session','id':'private','usedPercent':0},
+                {'kind':'weekly','usedPercent':100,'resetsAt':'2026-01-01T00:10:00Z'}]}}
+            (root/'codex.json').write_text(json.dumps(sample))
+            (root/'claudeAgent.json').write_text('broken')
+            (root/'codex-other.json').write_text(json.dumps(sample))
+            self.assertEqual(dashboard_limits(root,now),{'codex':dict(kind='weekly',left=0,reset=now+600)})
+            self.assertEqual(dashboard_limits(root,now+601),{})
+            sample['usageLimits']['windows'][0]['usedPercent']=72.5
+            sample['usageLimits']['windows'][1]['usedPercent']=30
+            sample['usageLimits']['windows'][1]['resetsAt']='2026-01-05T00:00:00Z'
+            (root/'claudeAgent.json').write_text(json.dumps(sample))
+            self.assertEqual(dashboard_limits(root,now+5)['claude'],dict(kind='session',left=27.5,reset=0))
+            self.assertEqual(dashboard_limits(root,now+901),
+                             {'claude':dict(kind='session',left=27.5,reset=0,savedAt=now)})
+            self.assertEqual(dashboard_limits(root,now+86400),{})
+            self.assertEqual(dashboard_limits(root,now-10),{})
+
+    def test_invalid_percentages_do_not_become_real_limits(self):
+        for invalid in (None,'private',True,-1,101,float('nan')):
+            with tempfile.TemporaryDirectory() as folder:
+                root=Path(folder)
+                (root/'codex.json').write_text(json.dumps({'usageLimits':{
+                    'checkedAt':'1970-01-01T00:00:00Z','windows':[{'kind':'weekly','usedPercent':invalid}]}}))
+                self.assertEqual(dashboard_limits(root,1),{})
 
     def test_stream(self):
         values=iter([{'a':1},{'a':1},{'a':2}])
@@ -147,5 +195,99 @@ class FeedTest(unittest.TestCase):
                 for _ in range(360//period):
                     self.assertEqual(next(stream),b': alive\n\n')
                 self.assertEqual(clock.call_count,73)
+    def test_credits_do_not_confuse_buckets_or_export_account_data(self):
+        base={'rateLimits':{'credits':{'balance':'123.456','hasCredits':True}},
+              'rateLimitResetCredits':{'availableCount':0}, 'accountId':'private'}
+        self.assertEqual(balance(base),{'balance':'123.456'})
+        base['rateLimitsByLimitId']={'codex':{'credits':{'balance':'0.00','hasCredits':False}}}
+        self.assertEqual(balance(base),{'balance':'0.00'})
+        self.assertEqual(balance({'rateLimits':{'credits':{'unlimited':True,'balance':'0'}}}),
+                         {'unlimited':True})
+        for invalid in [None,'','NaN','1e500','private',-1]:
+            self.assertEqual(balance({'rateLimits':{'credits':{'balance':invalid}}}),{})
+        self.assertEqual(balance({'rateLimitResetCredits':{'availableCount':9}}),{})
+        self.assertEqual(balance({'rateLimits':{'limitId':'other','credits':{'balance':'42'}}}),{})
+
+    def test_shared_credit_cache_manual_refresh_and_failure(self):
+        cache=CreditCache()
+        with patch('credits.read_codex',side_effect=[{'balance':'123'},{'balance':'121'},
+                                                    OSError(),OSError(),{'balance':'100'}]) as read:
+            with patch('credits.time.monotonic',side_effect=[0,5,9,10,69,70,611,675]):
+                self.assertEqual(cache.read(),{'balance':'123'})
+                self.assertEqual(cache.read(),{'balance':'123'})
+                self.assertEqual(cache.read(refresh=True),{'balance':'123'})
+                self.assertEqual(cache.read(refresh=True),{'balance':'121'})
+                self.assertEqual(cache.read(),{'balance':'121'})
+                self.assertEqual(cache.read(),{'balance':'121','stale':True})
+                self.assertEqual(cache.read(),{})
+                self.assertEqual(cache.read(),{'balance':'100'})
+                self.assertEqual(read.call_count,5)
+
+    def test_dashboard_reuses_credit_read_without_exposing_limits_to_older_clients(self):
+        now=int(dt.datetime.now().timestamp())
+        result={'rateLimits':{'accountId':'private','credits':{'balance':'12.50'},
+                'primary':{'usedPercent':3,'resetsAt':now+300,'windowDurationMins':300},
+                'secondary':{'usedPercent':100,'resetsAt':now+7200,'windowDurationMins':10080}}}
+        value=reading(result)
+        expected=dict(kind='weekly',left=0,reset=now+7200)
+        self.assertEqual(value,{'balance':'12.50','quota':expected})
+        with patch('feed.snapshot',side_effect=lambda **kwargs:{}), patch('feed.CREDITS.read',return_value=value) as read, \
+                patch('feed.dashboard_limits',side_effect=lambda:{}):
+            self.assertEqual(widget_status(True,include_limits=True),
+                             {'codexCredits':{'balance':'12.50'},'limits':{'codex':expected}})
+            read.assert_called_once_with(False)
+            self.assertEqual(widget_status(True),{'codexCredits':{'balance':'12.50'}})
+            self.assertEqual(value['quota'],expected)
+            value['stale']=True
+            self.assertEqual(widget_status(True,include_limits=True)['limits'],{})
+        result['rateLimits']['secondary']['resetsAt']=now-1
+        self.assertEqual(reading(result),{'balance':'12.50'})
+
+    def test_ordinary_clients_never_request_private_data(self):
+        with patch('feed.snapshot',side_effect=lambda **kwargs:{}) as snap, patch('feed.CREDITS.read') as read, \
+                patch('feed.dashboard_limits',return_value={}) as limits:
+            self.assertEqual(widget_status(False),{})
+            snap.assert_called_once_with(include_agent=False)
+            read.assert_not_called()
+            read.return_value={'balance':'100'}
+            self.assertEqual(widget_status(True,True),{'codexCredits':{'balance':'100'}})
+            snap.assert_called_with(include_agent=True)
+            read.assert_called_once_with(False)
+            limits.assert_not_called()
+            self.assertEqual(widget_status(False,include_limits=True),{'limits':{}})
+            limits.assert_called_once_with()
+
+    def test_timeline_only_public_assistant_text_and_grouped_counts(self):
+        db=sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.row_factory=sqlite3.Row
+        db.execute("""create table orchestration_v2_projection_turn_items(
+                   thread_id,run_id,parent_item_id,ordinal,type,status,payload_json)""")
+        def add(kind,text='private',phase=None,thread='t',run='r',parent=None,status='completed'):
+            db.execute("""insert into orchestration_v2_projection_turn_items
+                values(?,?,?,(select count(*) from orchestration_v2_projection_turn_items),?,?,?)""",
+                (thread,run,parent,kind,status,json.dumps(dict(text=text,phase=phase,changes=['private','private']))))
+        item={'id':'t','run_id':'r','title':'Example','model':'gpt-6'}
+        for kind in ['user_message','reasoning','secret_request','link_request','error']:
+            add(kind)
+        add('assistant_message',phase='analysis')
+        add('assistant_message',thread='other')
+        add('assistant_message',run='older')
+        add('assistant_message',parent='child')
+        add('assistant_message','Here is the **change**.',phase='commentary')
+        add('command_execution')
+        add('command_execution')
+        add('file_change')
+        add('command_execution',status='running')
+        add('assistant_message','[Done](private)',phase='final_answer',status='running')
+        out=timeline(db,item,'Running','Editing')
+        self.assertEqual(out['lines'],[{'text':'Here is the change.'},
+            {'activity':'Ran 2 commands · 2 file changes'},{'text':'Done'}])
+        self.assertNotIn('private',str(out))
+        add('assistant_message','🍀'*45000+' last')
+        out=timeline(db,item,'Completed','')
+        self.assertTrue(out['lines'][-1]['text'].endswith(' last'))
+        self.assertLess(len(encode(out)),25000)
+
 if __name__=='__main__':
     unittest.main()

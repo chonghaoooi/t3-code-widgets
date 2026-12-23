@@ -36,8 +36,9 @@ import org.robolectric.annotation.LooperMode;
 public class LiveSyncTest {
     public static class Probe extends LiveSync {
         int sessions;
+        DeviceStream current;
         @Override void watchNetwork() {}
-        @Override void openStream(DeviceStream transport) { sessions++; }
+        @Override void openStream(DeviceStream transport) { current=transport; sessions++; }
     }
     private final Context c=RuntimeEnvironment.getApplication();
     private int publishes;
@@ -149,12 +150,13 @@ public class LiveSyncTest {
         service.receive(s.data.toString());
         RemoteViews rv=Widgets.render(c,Artwork.OVERVIEW,s,330,140);
         View root=rv.apply(c,new FrameLayout(c));
-        assertEquals(View.VISIBLE,root.findViewById(R.id.indicator).getVisibility());
+        assertEquals(View.GONE,root.findViewById(R.id.sync).getVisibility());
         service.disconnected();
         assertTrue(Status.cached(c).offline);
         assertEquals(2,Status.cached(c).count("running"));
         Widgets.render(c,Artwork.OVERVIEW,Status.cached(c),330,140).reapply(c,root);
-        assertEquals(View.GONE,root.findViewById(R.id.indicator).getVisibility());
+        assertEquals(View.VISIBLE,root.findViewById(R.id.sync).getVisibility());
+        assertEquals("Offline",((android.widget.TextView)root.findViewById(R.id.sync)).getText().toString());
         advance(1);
         assertEquals(1,service.sessions);
         advance(1);
@@ -164,6 +166,9 @@ public class LiveSyncTest {
         assertEquals(3,service.sessions);
         service.receive(s.data.toString());
         assertFalse(Status.cached(c).offline);
+        Widgets.render(c,Artwork.OVERVIEW,Status.cached(c),330,140).reapply(c,root);
+        assertEquals(View.GONE,root.findViewById(R.id.sync).getVisibility());
+        assertEquals("",((android.widget.TextView)root.findViewById(R.id.sync)).getText().toString());
         advance(50);
         c.sendBroadcast(new Intent(Intent.ACTION_USER_PRESENT));
         advance(1);
@@ -187,5 +192,64 @@ public class LiveSyncTest {
         assertNull(DeviceStream.readEvent(in));
         assertThrows(IOException.class,()->DeviceStream.readEvent(in));
         assertThrows(IOException.class,()->DeviceStream.readEvent(new ByteArrayInputStream(new byte[65538])));
+    }
+    @Test public void dashboardSharesOneStreamWithoutRequestingAgentText() throws Exception {
+        Status.unsubscribe(listener);
+        AppWidgetManager manager=AppWidgetManager.getInstance(c);
+        shadowOf(manager).bindAppWidgetId(43,Widgets.provider(c,Artwork.DASHBOARD));
+        shadowOf(manager).bindAppWidgetId(44,Widgets.provider(c,Artwork.RECENT));
+        start();
+        assertTrue(service.current.credits);
+        assertTrue(service.current.limits);
+        assertFalse(service.current.agent);
+        assertTrue(Widgets.needsClock(c));
+        service.receive(WidgetTest.sample().data.toString());
+        advance(120);
+        assertEquals(1,service.sessions);
+        assertFalse(Status.cached(c).data.has("agent"));
+        screen(false,true);
+        advance(300);
+        assertEquals(1,service.sessions);
+        screen(true,true);
+        assertEquals(1,service.sessions);
+        unlock();
+        assertEquals(2,service.sessions);
+        assertTrue(service.current.limits);
+    }
+    @Test public void privateFeedOnlyWhilePinnedAndNoTimelineInPreferences() throws Exception {
+        AppWidgetManager manager=AppWidgetManager.getInstance(c);
+        start();
+        assertTrue(service.current.credits);
+        assertFalse(service.current.agent);
+        Status s=WidgetTest.sample();
+        service.receive(s.data.toString());
+        assertFalse(Status.cached(c).data.has("agent"));
+        shadowOf(manager).bindAppWidgetId(34,Widgets.provider(c,Artwork.AGENT));
+        LiveSync.consumersChanged();
+        assertTrue(service.current.agent);
+        assertEquals(2,service.sessions);
+        service.receive(s.data.toString());
+        assertEquals("thread:1",Status.cached(c).data.getJSONObject("agent").getString("id"));
+        String disk=Status.prefs(c).getString("json","");
+        assertFalse(disk.contains("account picker"));
+        assertFalse(Status.parse(disk).has("agent"));
+        Status.unsubscribe(listener);
+        LiveSync.consumersChanged();
+        advance(31);
+        assertTrue(service.current.agent);
+        assertFalse(service.current.credits);
+        assertFalse(service.current.limits);
+        assertFalse(Widgets.needsClock(c));
+        shadowOf(manager).bindAppWidgetId(35,Widgets.provider(c,Artwork.CREDITS));
+        LiveSync.consumersChanged();
+        assertTrue(service.current.credits);
+        assertFalse(service.current.limits);
+        assertTrue(service.current.agent);
+        screen(false,true);
+        assertFalse(LiveSync.connected());
+        unlock();
+        assertTrue(service.current.credits);
+        assertFalse(service.current.limits);
+        assertTrue(service.current.agent);
     }
 }

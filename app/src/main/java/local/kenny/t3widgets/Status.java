@@ -81,18 +81,25 @@ final class Status {
         }
         return decoded;
     }
+    // The optional timeline lives in RAM only. Keep it out of the normal
+    // disk cache and discard it when the last Agent widget is removed.
+    private static JSONObject withAgent;
+    static void clearAgent() { withAgent=null; }
     static Status cached(Context ctx) {
         SharedPreferences p=prefs(ctx);
-        JSONObject data=null;
-        try { data=decode(p.getString("json","")); } catch(JSONException ignored) { }
+        JSONObject data=withAgent;
+        if(data==null) try { data=decode(p.getString("json","")); } catch(JSONException ignored) { }
         return new Status(data, p.getLong("at",0),p.getBoolean("failed",false));
     }
-    private static String fetch() throws IOException, JSONException {
+    private static String fetch(boolean credits,boolean agent,boolean limits) throws IOException, JSONException {
         HttpsURLConnection con=(HttpsURLConnection)new URL(BuildConfig.ENDPOINT).openConnection();
         con.setConnectTimeout(3200);
         con.setReadTimeout(3200);
         con.setInstanceFollowRedirects(false);
         con.setRequestProperty("X-T3-Widgets","1");
+        if(credits) con.setRequestProperty("X-T3-Credits","1");
+        if(limits) con.setRequestProperty("X-T3-Limits","1");
+        if(agent) con.setRequestProperty("X-T3-Agent","1");
         con.setUseCaches(false);
         try {
             if(con.getResponseCode()!=200) throw new IOException("Unavailable");
@@ -129,6 +136,16 @@ final class Status {
     static void accept(Context c,String data) {
         revision++;
         SharedPreferences p=prefs(c);
+        try {
+            JSONObject received=decode(data);
+            withAgent=null;
+            if(received.has("agent")) {
+                if(Widgets.wantsAgent(c)) withAgent=received;
+                JSONObject publicStatus=new JSONObject(data);
+                publicStatus.remove("agent");
+                data=publicStatus.toString();
+            }
+        } catch(JSONException invalid) { return; }
         long now=System.currentTimeMillis();
         if(!LiveSync.connected() || p.getBoolean("failed",false) || !data.equals(p.getString("json",null))
                 || now-p.getLong("at",0)>=60000) {
@@ -150,9 +167,10 @@ final class Status {
         callbacks.add(done);
         if(callbacks.size()!=1) return;
         long start=revision;
+        boolean credits=Widgets.wantsCredits(ctx), agent=Widgets.wantsAgent(ctx), limits=Widgets.wantsLimits(ctx);
         IO.execute(()->{
             String response=null;
-            try { response=fetch(); }
+            try { response=fetch(credits,agent,limits); }
             catch(IOException | JSONException | SecurityException ignored) {}
             String result=response;
             new Handler(Looper.getMainLooper()).post(()->{

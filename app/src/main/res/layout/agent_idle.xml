@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill" android:orientation="vertical" android:gravity="center_horizontal">
+    <LinearLayout style="@style/Down" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView style="@style/Hint" android:text="@string/last_week" android:textSize="12sp"/>
+        <TextView style="@style/Metric" android:id="@+id/total" android:textSize="26sp"
+            android:layout_marginTop="4dp"/>
+        <TextView style="@style/Hint" android:id="@+id/median" android:layout_marginTop="3dp" android:textSize="12sp"/>
+        <ImageView android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="76dp"
+            android:layout_marginTop="16dp" android:scaleType="fitCenter" android:contentDescription="@null"/>
+    </LinearLayout>
+    <TextView android:id="@+id/create" style="@style/Label" android:text="@string/new_action"
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_marginBottom="4dp" android:gravity="center" android:background="@drawable/subtle"/>
+</LinearLayout>

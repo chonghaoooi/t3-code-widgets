@@ -13,7 +13,7 @@ s=json.load(sys.stdin)
 name=s["User"][str(s["Self"]["UserID"])]["LoginName"]
 assert name
 print(hashlib.sha256(name.encode()).hexdigest())' > "$dest/owner.sha256"
-cp feed.py "$dest/feed.py"
+cp agent.py credits.py feed.py "$dest/"
 if [[ -f ../T3-Widgets.apk ]]; then
   cp ../T3-Widgets.apk "$dest/pending"
   mv "$dest/pending" "$dest/T3-Widgets.apk"

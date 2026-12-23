@@ -18,6 +18,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
 import java.util.Locale;
 
 public abstract class Widgets extends AppWidgetProvider {
@@ -32,8 +35,11 @@ public abstract class Widgets extends AppWidgetProvider {
     public static final class Workspace extends Widgets { public Workspace(){super(WORKSPACE);} }
     public static final class Models extends Widgets { public Models(){super(MODELS);} }
     public static final class Finished extends Widgets { public Finished(){super(FINISHED);} }
+    public static final class Credits extends Widgets { public Credits(){super(CREDITS);} }
+    public static final class Agent extends Widgets { public Agent(){super(AGENT);} }
+    public static final class Dashboard extends Widgets { public Dashboard(){super(DASHBOARD);} }
     static final Class<?>[] types={Overview.class,Running.class,Inbox.class,Recent.class,
-                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class,Finished.class};
+                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class,Finished.class,Credits.class,Agent.class,Dashboard.class};
     private static final String SYNC="local.kenny.t3widgets.SYNC";
     private static final int[][] pinned=new int[types.length][];
     private static final android.util.SparseArray<List<Object>> drawn=new android.util.SparseArray<>();
@@ -41,7 +47,7 @@ public abstract class Widgets extends AppWidgetProvider {
     Widgets(int kind){ this.kind=kind; }
 
     static ComponentName provider(Context c,int k){ return new ComponentName(c,types[k]); }
-    private static PendingIntent refreshIntent(Context c) {
+    static PendingIntent refreshIntent(Context c) {
         return PendingIntent.getBroadcast(c,0,new Intent(c,Overview.class).setAction(SYNC),PendingIntent.FLAG_IMMUTABLE);
     }
     @Override public void onReceive(Context c,Intent i) {
@@ -64,13 +70,14 @@ public abstract class Widgets extends AppWidgetProvider {
     @Override public void onDisabled(Context c) { widgetsChanged(c); }
     private void widgetsChanged(Context c) {
         pinned[kind]=null;
+        if(kind==AGENT && !wantsAgent(c)) Status.clearAgent();
         if(kind==NEW) return;
         RefreshJob.configure(c);
         LiveSync.consumersChanged();
     }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options) {
         drawn.remove(id);
-        update(c,m,new int[]{id},kind,Status.cached(c));
+        updateOne(c,m,id,kind,Status.cached(c),options);
     }
     private static int[] ids(Context c,AppWidgetManager m,int k) {
         if(pinned[k]==null) pinned[k]=m.getAppWidgetIds(provider(c,k));
@@ -86,10 +93,22 @@ public abstract class Widgets extends AppWidgetProvider {
         for(int k=0;k<types.length;k++) if(k!=NEW && m.getAppWidgetIds(provider(c,k)).length>0) return true;
         return false;
     }
+    static boolean wantsAgent(Context c) {
+        return AppWidgetManager.getInstance(c.getApplicationContext())
+                .getAppWidgetIds(provider(c,AGENT)).length>0;
+    }
+    static boolean wantsLimits(Context c) {
+        return Status.galleryVisible() || AppWidgetManager.getInstance(c.getApplicationContext())
+                .getAppWidgetIds(provider(c,DASHBOARD)).length>0;
+    }
+    static boolean wantsCredits(Context c) {
+        return wantsLimits(c) || AppWidgetManager.getInstance(c.getApplicationContext())
+                .getAppWidgetIds(provider(c,CREDITS)).length>0;
+    }
     static boolean needsClock(Context c) {
         if(Status.galleryVisible()) return true;
         AppWidgetManager m=AppWidgetManager.getInstance(c.getApplicationContext());
-        for(int k:new int[]{RECENT,FINISHED,RUNNING,INBOX,RESUME,WORKSPACE})
+        for(int k:new int[]{RECENT,FINISHED,RUNNING,INBOX,RESUME,WORKSPACE,DASHBOARD})
             if(ids(c,m,k).length>0) return true;
         return false;
     }
@@ -99,16 +118,18 @@ public abstract class Widgets extends AppWidgetProvider {
         for(int k=0;k<types.length;k++) if(k!=NEW) update(c,m,ids(c,m,k),k,s);
     }
     static void update(Context c,AppWidgetManager m,int[] ids,int k, Status s) {
-        for(int id:ids) {
-            Bundle opts=m.getAppWidgetOptions(id);
-            boolean landscape=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-            int height=opts.getInt(landscape?AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT:AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,0);
-            int width=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0);
-            List<Object> key=displayKey(c,k,s,width,height);
-            if(key.equals(drawn.get(id))) continue;
-            m.updateAppWidget(id,render(c,k,s,width,height));
-            drawn.put(id,key);
-        }
+        for(int id:ids) updateOne(c,m,id,k,s,m.getAppWidgetOptions(id));
+    }
+    private static void updateOne(Context c,AppWidgetManager m,int id,int k,Status s,Bundle opts) {
+        boolean landscape=c.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int minHeight=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+        int maxHeight=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,minHeight);
+        int height=landscape && minHeight>0?minHeight:maxHeight;
+        int width=opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH));
+        List<Object> key=displayKey(c,k,s,width,height);
+        if(key.equals(drawn.get(id))) return;
+        m.updateAppWidget(id,render(c,k,s,width,height));
+        drawn.put(id,key);
     }
     private static RemoteViews layout(Context c, int layout){ return new RemoteViews(c.getPackageName(),layout); }
     private static void image(RemoteViews v,int id,String shape,int color) {
@@ -117,7 +138,7 @@ public abstract class Widgets extends AppWidgetProvider {
     private static void click(Context c,RemoteViews v,int id,String path){
         v.setOnClickPendingIntent(id,OpenT3.action(c,path));
     }
-    private static String age(String iso) {
+    static String age(String iso) {
         try {
             long mins=Math.max(0,(System.currentTimeMillis()-Instant.parse(iso).toEpochMilli())/60000);
             return mins<1?"now":mins<60?mins+"m":mins<1440?mins/60+"h":mins/1440+"d";
@@ -129,6 +150,11 @@ public abstract class Widgets extends AppWidgetProvider {
         return DateTimeFormatter.ofPattern(System.currentTimeMillis()-s.synced>86400000L?"MMM d":LiveSync.active()?"HH:mm:ss":"HH:mm", Locale.getDefault())
                 .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(s.synced));
     }
+    private static String headerStamp(Status s,int kind,int width) {
+        if(s.offline) return "Offline";
+        if(kind==RESUME || (width>0 && width<255) || LiveSync.connected()) return "";
+        return syncText(s);
+    }
     static String destination(Status status,String group){
         return OpenT3.thread(status.data, status.item(group,0));
     }
@@ -136,10 +162,17 @@ public abstract class Widgets extends AppWidgetProvider {
         if(kind==FINISHED) return "finished";
         return s.data.has("recentThreads")?"recentThreads":"recent";
     }
-    private static int compactLimit(int kind,int height) {
+    private static boolean twoColumns(Context c,int kind,int width) {
+        return (kind==RECENT || kind==AGENT)
+                && width<204*Math.max(1f,c.getResources().getConfiguration().fontScale);
+    }
+    private static int compactLimit(Context c,int kind,int width,int height) {
         boolean recent=kind==RECENT;
         int available=(height<=0?(recent?208:148):height)-51;
-        return Math.max(1,Math.min(recent?8:5,available/(recent?32:30)));
+        int row=recent?32:30;
+        if(twoColumns(c,kind,width))
+            row=Math.max(40,Math.round(30*c.getResources().getConfiguration().fontScale)+10);
+        return Math.max(1,Math.min(recent?8:5,available/row));
     }
     private static boolean narrow(Context c,int width) {
         return width>0 && width<265*c.getResources().getConfiguration().fontScale;
@@ -150,17 +183,35 @@ public abstract class Widgets extends AppWidgetProvider {
         List<Object> key=new ArrayList<>();
         java.util.Collections.addAll(key,k,w,h,c.getResources().getConfiguration().fontScale);
         if(k==NEW) return key;
-        key.add(LiveSync.connected() && !s.offline?"Live":syncText(s));
+        if(k==DASHBOARD) {
+            new DashboardView(c,s,w,h).addKey(key);
+            return key;
+        }
+        if(k==CREDITS) {
+            JSONObject credits=s.data==null?null:s.data.optJSONObject("codexCredits");
+            String amount=creditAmount(credits);
+            java.util.Collections.addAll(key,amount,creditStatus(s,credits,amount));
+            return key;
+        }
+        key.add(headerStamp(s,k,w));
         if(s.data==null) return key;
         key.add(s.data.optString("environment"));
+        if(k==AGENT) {
+            key.add(s.data.optString("agent"));
+            if(s.data.isNull("agent") && AgentView.showWeek(twoColumns(c,k,w),h,s))
+                java.util.Collections.addAll(key,s.data.optString("week"),s.data.optInt("weekday"),s.data.optString("medianSeconds"));
+            return key;
+        }
         if(k==RECENT || k==FINISHED) {
             String group=compactGroup(s,k);
             key.add(s.data.has(group));
-            for(int i=0;i<compactLimit(k,h);i++) {
+            int limit=compactLimit(c,k,w,h);
+            for(int i=0;i<limit;i++) {
                 JSONObject item=s.item(group,i);
                 if(item==null) break;
                 java.util.Collections.addAll(key,item.optString("id"),item.optString("title"),item.optString("state"));
-                if(k==FINISHED || !narrow(c,w)) key.add(age(item.optString(k==FINISHED?"ended":"changed")));
+                if(k==FINISHED || showRecentAge(c,w))
+                    key.add(age(item.optString(k==FINISHED?"ended":"changed")));
             }
             return key;
         }
@@ -191,6 +242,7 @@ public abstract class Widgets extends AppWidgetProvider {
         return key;
     }
     static RemoteViews render(Context c,int k,Status s,int w,int h) {
+        if(k==DASHBOARD) return new DashboardView(c,s,w,h).render();
         if(k==NEW) {
             RemoteViews tile=layout(c,R.layout.new_chat);
             image(tile,R.id.composeIcon,"plus",WHITE);
@@ -198,42 +250,42 @@ public abstract class Widgets extends AppWidgetProvider {
             click(c,tile,R.id.compose,OpenT3.NEW_CHAT);
             return tile;
         }
-        RemoteViews card=layout(c,R.layout.widget);
-        card.removeAllViews(R.id.body);
-        String heading=names[k];
+        JSONObject agent=k==AGENT && s.data!=null?s.data.optJSONObject("agent"):null;
+        RemoteViews card=layout(c,agent!=null?R.layout.agent:R.layout.widget);
+        if(agent==null) card.removeAllViews(R.id.body);
+        if(k==CREDITS) {
+            credits(c,card,s,w,h);
+            return card;
+        }
+        boolean slim=twoColumns(c,k,w);
+        String heading=agent==null?names[k]:agent.optString("title",names[k]);
+        if(k==RECENT || k==AGENT) {
+            // Restore these values explicitly when a launcher reuses the view after a resize.
+            float density=c.getResources().getDisplayMetrics().density;
+            int side=Math.round((slim?10:15)*density);
+            card.setViewPadding(R.id.card,side,Math.round(6*density),side,Math.round(9*density));
+            card.setViewVisibility(R.id.icon,slim?View.GONE:View.VISIBLE);
+            card.setTextViewTextSize(R.id.heading,android.util.TypedValue.COMPLEX_UNIT_SP,slim?13:14);
+            if(slim) {
+                float scale=c.getResources().getConfiguration().fontScale;
+                if(k==RECENT && w<66+88*scale) heading="Recent";
+                if(s.offline) heading="Offline";
+            }
+        }
         if(k==RUNNING || k==INBOX) {
             int count=s.count(k==RUNNING?"running":"inbox");
             if(count>0) heading+="  ·  "+count;
         }
         card.setOnClickPendingIntent(R.id.icon,LiveSync.gallery(c));
         card.setTextViewText(R.id.heading,heading);
-        String stamp=syncText(s);
-        if(w>0 && w<255 && !s.offline && k!=RESUME && !LiveSync.connected())
-            stamp="";
+        // Clear the offline message as well as its visibility when the host
+        // reapplies a connected snapshot to an existing widget.
+        String stamp=headerStamp(s,k,w);
         card.setTextViewText(R.id.sync,stamp);
-        boolean live=LiveSync.connected() && s.data!=null && !s.offline;
-        // Launchers may reapply a new RemoteViews to the previous layout.
-        // Reset conditional header values when going offline or leaving Live.
         card.setTextColor(R.id.sync,s.offline?WARNING:MUTED);
-        card.setViewVisibility(R.id.sync,View.VISIBLE);
-        card.setViewVisibility(R.id.indicator,View.GONE);
-        card.setViewVisibility(R.id.heading,View.VISIBLE);
-        if(k==RESUME) {
-            card.setViewVisibility(R.id.sync,View.GONE);
-            if(s.offline) card.setTextViewText(R.id.heading,"Offline");
-            if(w>0 && w<142) card.setViewVisibility(R.id.heading,View.INVISIBLE);
-        } else if(live && (w==0 || w>=255)) {
-            card.setTextViewText(R.id.sync,"Live");
-            card.setTextColor(R.id.sync,BLUE);
-            image(card,R.id.indicator,"dot",BLUE);
-            card.setContentDescription(R.id.indicator,"Live from your Mac");
-            card.setViewVisibility(R.id.indicator,View.VISIBLE);
-        } else if(w>0 && w<255 && live) {
-            card.setViewVisibility(R.id.sync,View.GONE);
-            image(card,R.id.indicator,"dot",BLUE);
-            card.setContentDescription(R.id.indicator,"Live • "+stamp);
-            card.setViewVisibility(R.id.indicator,View.VISIBLE);
-        }
+        card.setViewVisibility(R.id.sync,slim || k==RESUME || stamp.isEmpty()?View.GONE:View.VISIBLE);
+        if(k==RESUME && s.offline) card.setTextViewText(R.id.heading,"Offline");
+        card.setViewVisibility(R.id.heading,k==RESUME && w>0 && w<142?View.INVISIBLE:View.VISIBLE);
         image(card,R.id.refresh,"refresh",s.offline?WARNING:MUTED);
         card.setOnClickPendingIntent(R.id.refresh,refreshIntent(c));
         card.setOnClickPendingIntent(R.id.sync,refreshIntent(c));
@@ -245,10 +297,20 @@ public abstract class Widgets extends AppWidgetProvider {
                 body.setTextViewText(R.id.latestMeta,"Tap to retry");
                 compactResume(body,h);
                 card.addView(R.id.body,body);
+            } else if(slim) {
+                empty(c,card,s.offline?"Tailscale":"Syncing…",s.offline?"Tap to retry":"Tap to refresh","refresh",MUTED,h);
             } else {
                 empty(c,card,s.offline?"Check Tailscale":"Connecting…","Tap to refresh","refresh",MUTED,h);
             }
             card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
+        } else if(k==AGENT) {
+            if(agent!=null) AgentView.bind(c,card,s,agent,slim,w);
+            else {
+                if(AgentView.showWeek(slim,h,s)) AgentView.idle(c,card,s);
+                else if(slim) empty(c,card,"Idle","Tap to start","plus",MUTED,h);
+                else empty(c,card,"No agents running","Start a thread in T3 Code","plus",MUTED,h);
+                click(c,card,R.id.card,OpenT3.NEW_CHAT);
+            }
         } else if(k==RECENT || k==FINISHED) {
             compactThreads(c,card,s,k,w,h);
         } else if(k==WORKSPACE) {
@@ -330,6 +392,61 @@ public abstract class Widgets extends AppWidgetProvider {
         return card;
     }
 
+    static String creditAmount(JSONObject credits) {
+        if(credits==null) return null;
+        if(credits.optBoolean("unlimited")) return "Unlimited";
+        String raw=credits.optString("balance","");
+        if(!raw.matches("-?[0-9]{1,15}(?:[.][0-9]{1,24})?")) return null;
+        BigDecimal amount=new BigDecimal(raw);
+        DecimalFormat format=new DecimalFormat("#,##0.##");
+        format.setRoundingMode(RoundingMode.HALF_UP);
+        BigDecimal cent=new BigDecimal("0.01");
+        if(amount.signum()!=0 && amount.abs().compareTo(cent)<0)
+            return (amount.signum()<0?">-":"<")+format.format(cent);
+        return format.format(amount);
+    }
+    private static String creditStatus(Status s,JSONObject credits,String value) {
+        if(s.offline) return "Offline";
+        if(s.data==null) return "Syncing";
+        if(credits==null) return "Tap to refresh";
+        if(credits.optBoolean("stale")) return "Saved";
+        if(value==null) return "Unavailable";
+        return LiveSync.connected()?"":syncText(s);
+    }
+    private static void credits(Context c,RemoteViews card,Status s,int width,int height) {
+        JSONObject credits=s.data==null?null:s.data.optJSONObject("codexCredits");
+        String value=creditAmount(credits);
+        String state=creditStatus(s,credits,value);
+        boolean warning=s.offline || (credits!=null && credits.optBoolean("stale"));
+        int w=width==0?158:width;
+        boolean small=w<105+49*c.getResources().getConfiguration().fontScale;
+        card.setViewVisibility(R.id.icon,small?View.GONE:View.VISIBLE);
+        card.setOnClickPendingIntent(R.id.icon,LiveSync.gallery(c));
+        card.setTextViewText(R.id.heading,"Codex");
+        card.setViewVisibility(R.id.sync,View.GONE);
+        image(card,R.id.refresh,"refresh",warning?WARNING:MUTED);
+        card.setOnClickPendingIntent(R.id.refresh,refreshIntent(c));
+        RemoteViews body=layout(c,R.layout.credits);
+        String number=value==null?"—":value;
+        body.setTextViewText(R.id.creditAmount,number);
+        // RemoteViews can be drawn before an autosizing TextView gets another
+        // layout pass. Size the complete amount up front on narrow launchers.
+        android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD));
+        paint.setTextSize(100);
+        paint.setLetterSpacing(-0.04f);
+        paint.setFontFeatureSettings("tnum");
+        float maxSize=height>0 && height<118?23:33;
+        float size=Math.min(maxSize,100f*(w-33)/paint.measureText(number));
+        body.setTextViewTextSize(R.id.creditAmount,android.util.TypedValue.COMPLEX_UNIT_DIP,Math.max(8,size));
+        String caption=state.isEmpty()?"Credits left":value==null?state:"Credits · "+state;
+        body.setTextViewText(R.id.creditLabel,caption);
+        body.setTextColor(R.id.creditLabel,warning?WARNING:MUTED);
+        body.setContentDescription(R.id.creditAmount,value==null?"Credit balance unavailable":value+" Codex credits left");
+        card.addView(R.id.body,body);
+        card.setOnClickPendingIntent(R.id.card,value==null?refreshIntent(c):OpenT3.action(c,OpenT3.LIMITS));
+    }
+
     private static String statusIcon(String state) {
         switch(state) {
             case "Completed": return "check";
@@ -338,40 +455,47 @@ public abstract class Widgets extends AppWidgetProvider {
             case "Approval": return "alert";
             case "Queued": case "Waiting": return "clock";
             case "Failed": case "Cancelled": case "Interrupted": return "cross";
-            default: return "dot";
+            default: return "clock";
         }
+    }
+    private static boolean showRecentAge(Context c,int width) {
+        if(!twoColumns(c,RECENT,width)) return !narrow(c,width);
+        return width>=38+94*c.getResources().getConfiguration().fontScale;
     }
     private static void compactThreads(Context c,RemoteViews card,Status s,int kind,int width,int height) {
         boolean recent=kind==RECENT;
+        boolean stacked=twoColumns(c,kind,width);
         String group=compactGroup(s,kind);
         if(s.item(group,0)==null) {
             RemoteViews note=layout(c,R.layout.note);
-            String text=recent?"No recent threads":s.data.has(group)?"No finished threads yet":"Tap to refresh";
+            String text=stacked?"No threads":recent?"No recent threads":s.data.has(group)?"No finished threads yet":"Tap to refresh";
             note.setTextViewText(R.id.note,text);
             card.addView(R.id.body,note);
             if(recent) click(c,card,R.id.card,OpenT3.NEW_CHAT);
             else if(!s.data.has(group)) card.setOnClickPendingIntent(R.id.card,refreshIntent(c));
             return;
         }
-        // Leave room for the header and padding. A narrow tile prioritizes
-        // the state over the timestamp so titles still have room to breathe.
-        int limit=compactLimit(kind,height);
-        boolean narrow=narrow(c,width);
+        // Preserve the full title width by placing the age beside the status on stacked rows.
+        int limit=compactLimit(c,kind,width,height);
+        boolean showAge=showRecentAge(c,width);
         for(int i=0;i<limit;i++) {
             JSONObject item=s.item(group,i);
             if(item==null) break;
-            if(i>0) card.addView(R.id.body,layout(c,R.layout.divider));
-            RemoteViews row=layout(c,R.layout.compact_row);
+            if(i>0) card.addView(R.id.body,layout(c,stacked?R.layout.stacked_divider:R.layout.divider));
+            RemoteViews row=layout(c,stacked?R.layout.stacked_row:R.layout.compact_row);
             row.setTextViewText(R.id.title,item.optString("title"));
             if(recent) {
                 String state=item.optString("state");
                 String label="Question".equals(state)?"Needs input":"Completed".equals(state)?"Finished":state;
-                image(row,R.id.dot,statusIcon(state),tint(item));
+                boolean showIcon=!stacked || width>=42+61*c.getResources().getConfiguration().fontScale;
+                row.setViewVisibility(R.id.dot,showIcon?View.VISIBLE:View.GONE);
+                if(showIcon) image(row,R.id.dot,statusIcon(state),tint(item));
                 row.setViewVisibility(R.id.rowState,View.VISIBLE);
                 row.setTextViewText(R.id.rowState,label);
                 row.setTextColor(R.id.rowState,tint(item));
-                if(narrow) row.setViewVisibility(R.id.stamp,View.GONE);
-                else row.setTextViewText(R.id.stamp,age(item.optString("changed")));
+                int ageId=stacked?R.id.stackedAge:R.id.stamp;
+                row.setViewVisibility(ageId,showAge?View.VISIBLE:View.GONE);
+                if(showAge) row.setTextViewText(ageId,age(item.optString("changed")));
             } else {
                 image(row,R.id.dot,"check",MUTED);
                 String age=age(item.optString("ended"));
@@ -410,7 +534,7 @@ public abstract class Widgets extends AppWidgetProvider {
         card.addView(R.id.body,body);
     }
 
-    private static int weekly(Status s) {
+    static int weekly(Status s) {
         int total=0;
         for(int count:s.days()) total+=count;
         return total;
@@ -434,7 +558,7 @@ public abstract class Widgets extends AppWidgetProvider {
         }
         return id;
     }
-    private static String duration(long seconds) {
+    static String duration(long seconds) {
         if(seconds<60) return seconds+"s";
         if(seconds<3600) return seconds/60+"m"+(seconds%60==0?"":" "+seconds%60+"s");
         return seconds/3600+"h "+(seconds/60)%60+"m";
@@ -477,7 +601,7 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     private static void priority(Context c,RemoteViews card,Status s,JSONObject r,boolean shortcut) {
         RemoteViews v=layout(c,R.layout.priority);
-        image(v,R.id.dot,"dot",tint(r));
+        image(v,R.id.dot,statusIcon(r.optString("state")),tint(r));
         image(v,R.id.chevron,"right",FAINT);
         v.setTextViewText(R.id.reason,shortcut?"Latest":label(r));
         v.setTextColor(R.id.reason,shortcut?MUTED:tint(r));
@@ -493,7 +617,7 @@ public abstract class Widgets extends AppWidgetProvider {
             if(i++>0) card.addView(R.id.body,layout(c,R.layout.divider));
             RemoteViews row=layout(c,R.layout.row);
             int color=tint(r);
-            image(row,R.id.dot,"dot",color);
+            image(row,R.id.dot,statusIcon(r.optString("state")),color);
             row.setTextViewText(R.id.title,r.optString("title"));
             row.setTextViewText(R.id.stamp,stamp(r));
             row.setTextViewText(R.id.rowState,label(r));

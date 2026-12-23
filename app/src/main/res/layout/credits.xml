@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill" android:orientation="vertical" android:gravity="center_vertical">
+    <TextView android:id="@+id/creditAmount" style="@style/Metric"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="start|center_vertical" android:fontFeatureSettings="tnum"
+        android:ellipsize="@null"/>
+    <TextView android:id="@+id/creditLabel" style="@style/Hint"
+        android:layout_width="match_parent" android:layout_marginTop="3dp"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp"
+        android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"/>
+</LinearLayout>

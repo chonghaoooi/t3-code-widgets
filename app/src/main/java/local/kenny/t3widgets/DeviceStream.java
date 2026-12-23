@@ -26,7 +26,13 @@ final class DeviceStream {
     private volatile boolean closed;
     private static final ExecutorService IO=Executors.newCachedThreadPool();
 
-    DeviceStream(Listener listener) { this.listener=listener; }
+    final boolean credits,agent,limits;
+    DeviceStream(Listener listener,boolean credits,boolean agent,boolean limits) {
+        this.listener=listener;
+        this.credits=credits;
+        this.agent=agent;
+        this.limits=limits;
+    }
     void open() { IO.execute(this::read); }
     void close() {
         closed=true;
@@ -47,6 +53,9 @@ final class DeviceStream {
             c.setRequestProperty("Accept-Encoding","identity");
             c.setRequestProperty("X-T3-Widgets","1");
             c.setRequestProperty("X-T3-Stream","efficient");
+            if(credits) c.setRequestProperty("X-T3-Credits","1");
+            if(limits) c.setRequestProperty("X-T3-Limits","1");
+            if(agent) c.setRequestProperty("X-T3-Agent","1");
             if(c.getResponseCode()!=200 || !"text/event-stream".equals(c.getContentType()))
                 throw new IOException("Mac stream unavailable");
             try(InputStream input=new BufferedInputStream(c.getInputStream())) {

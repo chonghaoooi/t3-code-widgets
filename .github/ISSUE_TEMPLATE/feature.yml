@@ -1,0 +1,16 @@
+name: Widget idea
+description: Suggest a new widget or improve an existing one
+labels: [enhancement]
+body:
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What would you like to see or do from your home screen?
+      description: Use example data only. This suggestion is public.
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: How would it fit on your screen?
+      description: Include the grid size, what should stay visible when narrow and what a tap should open.

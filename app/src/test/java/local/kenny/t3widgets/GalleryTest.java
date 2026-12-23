@@ -37,7 +37,10 @@ public class GalleryTest {
         try(FileOutputStream out=new FileOutputStream(new File(dir,"gallery.png"))){
             image.compress(Bitmap.CompressFormat.PNG,100,out);
         }
-        assertEquals("Recent threads",((TextView)root.findViewById(R.id.heading)).getText().toString());
+        assertNotNull(root.findViewById(R.id.focusThread));
+        assertNull(root.findViewById(R.id.limitBar));
+        assertEquals(3,((android.view.ViewGroup)root.findViewById(R.id.strip)).getChildCount());
+        assertEquals("Recent",((TextView)root.findViewById(R.id.heading)).getText().toString());
         assertNotNull(root.findViewById(R.id.compose));
         assertNotNull(root.findViewById(R.id.chart));
     }

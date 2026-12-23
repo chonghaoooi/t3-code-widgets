@@ -5,7 +5,8 @@
     <string name="done">Runs done</string>
     <string name="refresh">Refresh all widgets</string>
     <string name="checking">Checking Mac…</string>
-    <string name="open_gallery">Open T3 Widgets and live settings</string>
+    <string name="open_gallery">Open T3 Widgets and update settings</string>
     <string name="new_action">＋ New chat</string>
     <string name="last_week">Last 7 days</string>
+    <string name="open_thread">Open thread in T3 Code</string>
 </resources>

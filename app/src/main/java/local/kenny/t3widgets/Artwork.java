@@ -13,8 +13,8 @@ final class Artwork {
             MUTED=0xFFA3A3A3, FAINT=0xFF838383,
             PRIMARY=0xFF346BF1, BLUE=0xFF51A2FF, WARNING=0xFFFFB900, ERROR=0xFFFF6467;
     static final String[] names = {"Overview", "In progress", "Needs you", "Recent threads",
-                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity", "Finished"};
-    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9, FINISHED=10;
+                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity", "Finished", "Codex credits", "Agent", "Dashboard"};
+    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9, FINISHED=10, CREDITS=11, AGENT=12, DASHBOARD=13;
 
     private static void line(Canvas c, Paint p, float... xy) {
         Path path = new Path();
@@ -49,9 +49,6 @@ final class Artwork {
                 line(c,p,19.5f,2.5f,19.5f,8.5f,13.5f,8.5f); break;
             case "right":
                 line(c,p,9,5,16,12,9,19); break;
-            case "dot":
-                p.setStyle(Paint.Style.FILL); p.setAlpha(45); c.drawCircle(12,12,12,p);
-                p.setColor(color); c.drawCircle(12,12,7.5f,p); break;
             case "check":
                 c.drawCircle(12,12,9.5f,p); line(c,p,8,12,11,15,16,9); break;
             case "progress":
@@ -65,6 +62,9 @@ final class Artwork {
                 c.drawCircle(12,12,9.5f,p); line(c,p,12,7,12,13); c.drawPoint(12,17,p); break;
             case "cross":
                 c.drawCircle(12,12,9.5f,p); line(c,p,9,9,15,15); line(c,p,15,9,9,15); break;
+            case "hammer":
+                line(c,p,7,6,12,1,22,11,17,16,7,6);
+                line(c,p,11,10,2,19,5,22,14,13); break;
             case "limits":
                 c.drawArc(new RectF(2,4,22,24),148,244,false,p);
                 line(c,p,12,14,17,9); break;

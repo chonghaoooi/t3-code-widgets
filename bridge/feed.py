@@ -2,6 +2,7 @@
 import datetime as dt
 import time
 from collections import Counter
+from functools import lru_cache
 from statistics import median
 import hashlib
 import hmac
@@ -10,14 +11,17 @@ import json
 from pathlib import Path
 import sqlite3
 from urllib.parse import urlsplit
+from credits import CreditCache, tightest
+from agent import timeline
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path.home() / ".t3" / "userdata"
 APK = "T3-Widgets.apk"
 PORT = 17453
+CREDITS = CreditCache()
 
-# The active run takes precedence over a queued follow-up. The feed never
-# selects transcript text, tool arguments, command output, or account fields.
+# The active run takes precedence over a queued follow-up. The default
+# feed excludes messages. Only a pinned Agent widget requests a timeline.
 THREADS = """
 SELECT t.thread_id id, substr(t.title,1,96) title, substr(p.title,1,44) project,
        t.updated_at changed, q.kind request, q.created_at waiting,
@@ -42,10 +46,10 @@ ORDER BY t.updated_at DESC, t.thread_id
 # Some user-only prompts have a waiting card but no runtime request. Check
 # only their status and timing, never the prompt, response or link itself.
 WAITING_CARD = """
-SELECT 1 FROM orchestration_v2_projection_turn_items i
+SELECT updated_at FROM orchestration_v2_projection_turn_items i
 WHERE i.thread_id=? AND i.type='secret_request' AND i.status='waiting' AND i.run_id=?
 UNION ALL
-SELECT 1 FROM orchestration_v2_projection_turn_items i
+SELECT updated_at FROM orchestration_v2_projection_turn_items i
 WHERE i.thread_id=? AND i.type='link_request' AND i.status='waiting'
   AND NOT EXISTS (
     SELECT 1 FROM orchestration_v2_projection_messages m
@@ -79,8 +83,6 @@ def recent_state(db,item):
         return 'Question' if item['request']=='user_input' else 'Approval'
     active=item['state'] in ('preparing','starting','running','waiting')
     tid=item['id']
-    if db.execute(WAITING_CARD,(tid,item['run_id'] if active else None,tid)).fetchone():
-        return 'Question'
     # Finished and the legacy summaries skip reverted runs. Recents can
     # show a rollback, but an active run still outranks a queued follow-up.
     if not active:
@@ -120,7 +122,7 @@ def history(db,today):
             'failedToday':failed,'medianSeconds':round(median(durations)) if durations else None,
             'models':[{'model':model,'runs':runs} for model,runs in models.most_common(4)]}
 
-def snapshot(data=DATA):
+def snapshot(data=DATA, include_agent=False):
     db=sqlite3.connect((data/'statev2.sqlite').as_uri()+'?mode=ro',uri=True,timeout=1)
     try:
         db.row_factory=sqlite3.Row
@@ -130,8 +132,26 @@ def snapshot(data=DATA):
         groups={'running':[],'inbox':[],'recent':[],'recentThreads':[]}
         counts=Counter({k:0 for k in groups})
         finished=[]
+        focus=None
+        if include_agent:
+            cutoff=db.execute("SELECT julianday('now','-15 minutes')").fetchone()[0]
         for row in db.execute(THREADS):
             item=dict(row)
+            # A waiting card can be the only signal of a question, including
+            # on a thread outside the eight visible recents. Count it once.
+            if not item['request']:
+                active=item['state'] in ('preparing','starting','running','waiting')
+                pending=db.execute(WAITING_CARD,(item['id'],item['run_id'] if active else None,item['id'])).fetchone()
+                if pending:
+                    item.update(request='user_input',waiting=pending[0])
+            if include_agent and row['run_id']:
+                # THREADS is ordered by the latest activity within each priority.
+                active=row['state'] in ('running','starting','preparing','waiting','queued')
+                if active or (row['end_order'] and row['end_order']>=cutoff):
+                    state=recent_state(db,item)
+                    priority=3 if state in ('Running','Starting','Preparing') else 2 if active else 1
+                    if state!='Rolled back' and (focus is None or priority>focus[0]):
+                        focus=(priority,row,state)
             # Older APKs require exactly three entries (or fewer if empty)
             # in "recent". Keep those intact for Resume and Quick actions.
             counts['recentThreads']+=1
@@ -170,10 +190,71 @@ def snapshot(data=DATA):
         groups['finished']=[{'id':tid,'title':' '.join(title.split()) or 'Untitled','ended':ended}
                             for _,tid,title,ended in sorted(finished,reverse=True)[:5]]
         counts['finished']=len(finished)
+        if include_agent:
+            groups['agent']=None
+            if focus:
+                _,row,state=focus
+                groups['agent']=timeline(db,row,state,activity(db,row['run_id'])['phase'])
     finally:
         db.close()
     return {'version':1,'environment':(data/'environment-id').read_text().strip(),
             'counts':dict(counts),**stats,**groups}
+
+def epoch(value):
+    if not isinstance(value,str):
+        raise ValueError('Invalid timestamp')
+    stamp=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+    if stamp.tzinfo is None:
+        raise ValueError('Missing time zone')
+    return int(stamp.timestamp())
+
+@lru_cache(maxsize=4)
+def cached_windows(path,mtime_ns):
+    # Cache only whitelisted values. No provider identifiers or account
+    # details from the T3 cache belong in a widget snapshot.
+    limits=json.loads(path.read_bytes())['usageLimits']
+    windows=[]
+    for window in limits['windows']:
+        kind=window.get('kind')
+        if kind not in ('weekly','session'):
+            continue
+        used=window.get('usedPercent')
+        reset=window.get('resetsAt')
+        windows.append((used,epoch(reset) if reset is not None else 0,kind))
+    return epoch(limits['checkedAt']),windows
+
+def dashboard_limits(directory=DATA.parent/'caches',now=None):
+    now=time.time() if now is None else now
+    result={}
+    for provider,name in [('codex','codex.json'),('claude','claudeAgent.json')]:
+        path=directory/name
+        try:
+            checked,windows=cached_windows(path,path.stat().st_mtime_ns)
+            if not windows or not 0<=now-checked<86400:
+                continue
+            quota=tightest(windows,now)
+            if quota:
+                # T3 may refresh its cache only while the usage view is open.
+                # A previous reading must always carry a visible time label.
+                if now-checked>900:
+                    quota['savedAt']=checked
+                result[provider]=quota
+        except (OSError,ValueError,AttributeError,TypeError,KeyError,OverflowError):
+            continue
+    return result
+
+def widget_status(include_credits, include_agent=False, refresh=False, include_limits=False):
+    status = snapshot(include_agent=include_agent)
+    credits = {}
+    if include_credits:
+        credits = CREDITS.read(refresh).copy()
+        status['codexCredits'] = {key:credits[key] for key in ('balance','unlimited','stale') if key in credits}
+    if include_limits:
+        status['limits'] = dashboard_limits()
+        quota = credits.get('quota')
+        if quota and not credits.get('stale') and (not quota['reset'] or quota['reset']>time.time()):
+            status['limits']['codex'] = quota
+    return status
 
 def encode(status):
     return json.dumps(status,separators=(',',':'),ensure_ascii=False).encode()
@@ -238,7 +319,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             # Older APKs have a 38-second read timeout.
             efficient=self.headers.get("X-T3-Stream")=="efficient"
-            events=changes(interval=5,heartbeat=90,efficient=True) if efficient else changes()
+            credits=self.headers.get("X-T3-Credits")=="1"
+            agent=self.headers.get("X-T3-Agent")=="1"
+            limits=self.headers.get("X-T3-Limits")=="1"
+            def read():
+                return widget_status(credits,agent,include_limits=limits)
+            events=changes(read,interval=5,heartbeat=90,efficient=True) if efficient else changes(read)
             for event in events:
                 self.wfile.write(event)
                 self.wfile.flush()
@@ -262,7 +348,9 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/v1/status":
             return self.reply(404)
         try:
-            payload = encode(snapshot())
+            payload = encode(widget_status(self.headers.get("X-T3-Credits")=="1",
+                                           self.headers.get("X-T3-Agent")=="1", refresh=True,
+                                           include_limits=self.headers.get("X-T3-Limits")=="1"))
         except (OSError, ValueError, sqlite3.Error):
             return self.reply(503, b"Status unavailable")
         self.reply(200, payload, "application/json; charset=utf-8")

@@ -72,5 +72,17 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/finished"/>
         </receiver>
+        <receiver android:name=".Widgets$Credits" android:label="Codex credits" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/credits"/>
+        </receiver>
+        <receiver android:name=".Widgets$Agent" android:label="Agent" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/agent"/>
+        </receiver>
+        <receiver android:name=".Widgets$Dashboard" android:label="Dashboard" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dashboard"/>
+        </receiver>
     </application>
 </manifest>

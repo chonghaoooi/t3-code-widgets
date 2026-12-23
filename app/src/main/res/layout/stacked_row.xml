@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/row" style="@style/Down" android:orientation="vertical"
+    android:gravity="center_vertical">
+    <TextView android:id="@id/title" style="@style/Label"
+        android:layout_width="match_parent" android:textSize="13sp" android:letterSpacing="-0.01"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="3dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@id/dot" android:contentDescription="@null"
+            android:layout_width="12dp" android:layout_height="12dp" android:layout_marginEnd="5dp"/>
+        <TextView android:id="@id/rowState" style="@style/Hint" android:layout_width="0dp" android:layout_weight="1"/>
+        <TextView android:id="@+id/stackedAge" style="@style/Hint" android:fontFeatureSettings="tnum" android:layout_marginStart="3dp"/>
+    </LinearLayout>
+</LinearLayout>

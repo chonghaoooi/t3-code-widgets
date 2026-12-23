@@ -10,4 +10,7 @@
     <string name="desc_workspace">Priority threads, run counts, weekly activity and a new chat shortcut.</string>
     <string name="desc_models">Completed runs by model over seven days and median run time.</string>
     <string name="desc_finished">Open recently finished threads, newest first.</string>
+    <string name="desc_credits">Codex credits remaining on your Mac’s account. Tap for usage limits.</string>
+    <string name="desc_agent">Follow the active thread with agent replies and tool summaries on your home screen.</string>
+    <string name="desc_dashboard">Open the thread that needs you. Check running threads, completed runs and Codex credits. Make it taller to see usage limits.</string>
 </resources>
