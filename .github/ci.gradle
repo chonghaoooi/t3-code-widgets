@@ -1,0 +1,17 @@
+// GitHub's shared runner IPs are often rate-limited on the two large
+// Robolectric downloads. Use Google's Maven Central mirror for both fetchers.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories.exclusiveContent {
+        forRepository {
+            settings.dependencyResolutionManagement.repositories.maven { url = centralMirror }
+        }
+        filter { includeGroup 'org.robolectric' }
+    }
+}
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.url', centralMirror
+    }
+}
