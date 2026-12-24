@@ -60,6 +60,15 @@ public final class ConnectMac extends Activity {
         configure();
     }
 
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==ReleaseAlerts.REQUEST) ReleaseJob.configure(this);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        // A QR link should go straight to address review. Ask once the gallery opens.
+        if(getIntent().getData()==null) ReleaseAlerts.onOpen(this);
+    }
     @Override protected void onStop() {
         // A superseded pairing screen must not switch Macs in the background.
         attempt++;

@@ -164,6 +164,14 @@ public final class Gallery extends Activity implements Status.Listener {
         open.setText(OpenT3.installed(this)==null?"Get T3 Code  ↗":"Open T3 Code  ↗");
         startSession();
     }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==ReleaseAlerts.REQUEST) ReleaseJob.configure(this);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        ReleaseAlerts.onOpen(this);
+    }
     @Override protected void onStop(){
         Status.unsubscribe(this);
         LiveSync.consumersChanged();

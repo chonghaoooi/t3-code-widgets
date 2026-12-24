@@ -15,7 +15,7 @@ The same APK pairs with your own Mac. The Mac runs T3 Code and serves a read-onl
 
 ## Install on Android
 
-Download **T3-Widgets.apk** from the [latest release](https://github.com/chonghaoooi/t3-code-widgets/releases/latest). Tap the download to install. Allow your browser to install this APK if Android asks. You can revoke that permission afterward. Open **T3 Widgets**. It waits for you to choose a Mac before starting updates.
+Download **T3-Widgets.apk** from the [latest release](https://github.com/chonghaoooi/t3-code-widgets/releases/latest). Tap the download to install. Allow your browser to install this APK if Android asks. You can revoke that permission afterward. Open **T3 Widgets**. Widget refresh starts after you choose a Mac. Release alerts work independently.
 
 ## Set up the Mac
 
@@ -38,17 +38,21 @@ When the gallery opens, tap **Add** for each widget. If your launcher doesn't of
 
 ## Switch or forget a Mac
 
-Tap **Mac** next to **Refresh** in the gallery. Enter a different address and choose **Switch Mac**. The previous connection stays in place if verification fails. A successful switch replaces the cached snapshot and reconnects the pinned widgets. **Forget this Mac** clears the address and cached data on the phone and stops background updates. The Mac bridge keeps running until you [remove it](#remove).
+Tap **Mac** next to **Refresh** in the gallery. Enter a different address and choose **Switch Mac**. The previous connection stays in place if verification fails. A successful switch replaces the cached snapshot and reconnects the pinned widgets. **Forget this Mac** clears the address and cached data on the phone and stops widget refresh. It keeps your release alert preference. The Mac bridge keeps running until you [remove it](#remove).
 
 ## Upgrade
 
-<img src="images/settings.png" width="290" alt="Settings page with the installed T3 Widgets version, Check for updates and Release notes">
+<img src="images/settings.png" width="290" alt="Settings page with the installed T3 Widgets version, Check for updates and the Release alerts switch">
 
-In **T3 Widgets 1.12 or later**, tap the gear at the top right of the gallery or the Mac setup screen. Under **App updates**, tap **Check for updates**. This works without a Mac or Tailscale connection.
+In **1.13 or later**, open the app after installing and allow notifications if Android asks. **Release alerts** is on by default when notifications are allowed. Android schedules a daily check of GitHub’s latest stable release. It can delay the check when the network is unavailable, battery is low or background work is restricted.
+
+You’ll get one notification per newer version when its Android APK is ready. Tap it to open **Settings** and check the current release. To turn off background checks, switch off **Settings → Release alerts**. If notifications are blocked, tap the switch to allow them. This setting is separate from widget refresh.
+
+In **1.12 or later**, you can always tap the gear at the top right of the gallery or Mac setup screen and choose **Check for updates**. Neither method needs your Mac or Tailscale.
 
 - If a newer stable Android build is available, tap **Download**, open the APK in your browser’s downloads and confirm **Update** in Android. Your Mac connection and pinned widgets carry over.
 - If your installed version is newer than the public release, keep it. You can check again after the next release. Drafts, prereleases and releases without an uploaded Android APK do not get a download button.
-- The app checks GitHub only when you tap the button. The request sends no Mac address, credit balance or thread data. **Release notes** opens GitHub separately.
+- The app requests public release metadata from GitHub. The request sends no Mac address, credit balance or thread data. **Release notes** opens GitHub separately.
 
 For older versions, install the latest APK over the current app and select **Update**. If you used 1.9, enter the Mac’s Tailscale name or paste the private APK link from the old installer the first time. The 1.9 bridge supports manual connection. Run the new Mac kit to add QR setup. Later versions remember your selected Mac. The 1.11 widgets work with the 1.9 and 1.10 bridges. Open the gallery to add **Usage & credits**. Existing **Recent threads** widgets pick up the new design when resized.
 
@@ -76,7 +80,7 @@ Opening the gallery starts automatic widget refresh by default. Unlocked widgets
 
 Turning the screen off closes the stream, stops retries and pauses relative times. Unlocking requests a fresh snapshot. A [connected device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) keeps a notification while enabled and can resume after a reboot or app update with a data widget pinned. Android battery restrictions, force-stop, a sleeping Mac or network loss can interrupt it.
 
-For less frequent updates, turn off **Settings → Automatic refresh**. All data widgets share a single network-dependent job scheduled about every 30 minutes. Android can defer it. **New chat** alone requires no background work.
+For less frequent updates, turn off **Settings → Automatic refresh**. All data widgets share a single network-dependent job scheduled about every 30 minutes. Android can defer it. **New chat** alone requires no widget refresh.
 
 ## Privacy
 

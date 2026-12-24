@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.13](https://github.com/chonghaoooi/t3-code-widgets/releases/tag/v1.13) · December 24, 2026
+
+- Allow notifications to get one alert per newer stable Android release. Tap the alert to review the latest version in Settings before downloading.
+- Android schedules a daily check when the phone is online and the battery is healthy. **Settings → Release alerts** works even without a paired Mac or a pinned widget.
+- Turn off release alerts anytime. Manual checks and automatic widget refresh stay available.
+
 ## [1.12](https://github.com/chonghaoooi/t3-code-widgets/releases/tag/v1.12) · December 24, 2026
 
 - Open **Settings** from the gallery or Mac setup screen. Tap **Check for updates** to check GitHub for a newer stable Android release.

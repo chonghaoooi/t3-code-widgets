@@ -16,6 +16,13 @@
     <string name="update_problem">Couldn’t check GitHub. Check your connection and try again.</string>
     <string name="update_limit">GitHub has paused update checks. Try again later or open the release notes.</string>
     <string name="browser_missing">No browser could open this link.</string>
+    <string name="release_alerts">Release alerts</string>
+    <string name="alerts_detail">Daily GitHub check · One alert per release</string>
+    <string name="alerts_blocked">Allow notifications to enable release alerts.</string>
+    <string name="notification_settings_missing">Allow T3 Widgets notifications in Android Settings.</string>
+    <string name="alerts_unavailable">Android couldn’t schedule checks. Tap to retry.</string>
+    <string name="release_title">T3 Widgets v%1$s is available</string>
+    <string name="release_detail">Tap to review the release and download the update.</string>
     <string name="widget_settings">Widgets</string>
     <string name="auto_refresh">Automatic refresh</string>
     <string name="refresh_on">Pauses while your phone is locked</string>

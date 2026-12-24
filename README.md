@@ -41,7 +41,7 @@ Already running the 1.9 bridge? Enter your Mac’s full Tailscale name or paste 
 
 ## Updates and privacy
 
-Tap **⚙ Settings → Check for updates** to look for a new stable Android release on GitHub. If one is available, tap **Download** and open the APK to confirm the update. [How updates work](docs/setup.md#upgrade)
+Allow notifications when you open T3 Widgets. **Settings → Release alerts** checks GitHub about once a day and alerts you once per newer stable Android release. Tap an alert to review the update, or use **Check for updates** anytime. Downloads and installation require your confirmation. [How updates work](docs/setup.md#upgrade)
 
 All widgets share one connection. While the phone is unlocked, the Mac checks for changes every five seconds. The stream pauses when the screen turns off. Switch off **Settings → Automatic refresh** for a shared refresh about every 30 minutes.
 

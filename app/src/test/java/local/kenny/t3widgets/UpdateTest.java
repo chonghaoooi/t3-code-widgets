@@ -105,6 +105,7 @@ public class UpdateTest {
     }
 
     @Test public void newerVersionNeedsSecondTapAndOpensPinnedAsset() throws Exception {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         Status.prefs(c).edit().putString(Mac.PREF,"studio.example.ts.net").apply();
         Screen a=Robolectric.buildActivity(Screen.class).setup().get();
         draw(a,"settings");

@@ -15,9 +15,11 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import javax.net.ssl.HttpsURLConnection;
 
-/** A user-initiated, anonymous lookup. Never use the private Mac connection for releases. */
+/** Anonymous release metadata shared by manual and scheduled checks. Never use the private Mac connection for releases. */
 final class GitHubRelease {
     private static final String REPO="chonghaoooi/t3-code-widgets";
     private static final String ENDPOINT="https://api.github.com/repos/"+REPO+"/releases/latest";
@@ -95,6 +97,13 @@ final class GitHubRelease {
     }
 
     static final class RateLimited extends IOException {}
+
+    static CompletableFuture<GitHubRelease> lookup() {
+        return CompletableFuture.supplyAsync(()->{
+            try { return latest(); }
+            catch(IOException e) { throw new CompletionException(e); }
+        });
+    }
 
     static GitHubRelease latest() throws IOException {
         HttpsURLConnection con=(HttpsURLConnection)new URL(ENDPOINT).openConnection();

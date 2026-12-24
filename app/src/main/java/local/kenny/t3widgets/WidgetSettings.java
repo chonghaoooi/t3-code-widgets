@@ -49,6 +49,13 @@ public class WidgetSettings extends Activity {
         @SuppressWarnings("unchecked")
         CompletableFuture<GitHubRelease> existing=(CompletableFuture<GitHubRelease>)getLastNonConfigurationInstance();
         if(existing!=null) observe(existing);
+        else if(ReleaseAlerts.REVIEW.equals(getIntent().getAction())) observe(lookup());
+
+        Switch alerts=findViewById(R.id.releaseAlerts);
+        alerts.setOnClickListener(v->{
+            ReleaseAlerts.setEnabled(this,alerts.isChecked());
+            showAlerts();
+        });
 
         Switch refresh=findViewById(R.id.automaticRefresh);
         refresh.setOnCheckedChangeListener((v,on)->{
@@ -63,6 +70,28 @@ public class WidgetSettings extends Activity {
                 new android.graphics.drawable.BitmapDrawable(getResources(),Artwork.icon("right",Artwork.MUTED,false)),null);
         mac.setOnClickListener(v->startActivity(new Intent(this,ConnectMac.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)));
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(ReleaseAlerts.REVIEW.equals(intent.getAction()) && (task==null || task.isDone())) observe(lookup());
+    }
+
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==ReleaseAlerts.REQUEST) showAlerts();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        showAlerts();
+    }
+    private void showAlerts() {
+        boolean scheduled=ReleaseJob.configure(this);
+        ((Switch)findViewById(R.id.releaseAlerts)).setChecked(scheduled);
+        int message=!ReleaseAlerts.allowed(this)?R.string.alerts_blocked:
+                ReleaseAlerts.enabled(this) && !scheduled?R.string.alerts_unavailable:R.string.alerts_detail;
+        ((TextView)findViewById(R.id.alertsDetail)).setText(message);
     }
 
     @Override protected void onStart() {
@@ -81,16 +110,13 @@ public class WidgetSettings extends Activity {
 
     @Override public Object onRetainNonConfigurationInstance() { return task; }
 
-    CompletableFuture<GitHubRelease> lookup() {
-        return CompletableFuture.supplyAsync(()->{
-            try { return GitHubRelease.latest(); }
-            catch(IOException e) { throw new CompletionException(e); }
-        });
-    }
+    CompletableFuture<GitHubRelease> lookup() { return GitHubRelease.lookup(); }
     boolean officialBuild() { return GitHubRelease.officialBuild(this); }
 
     private void observe(CompletableFuture<GitHubRelease> request) {
         task=request;
+        download=null;
+        check.setText(R.string.check_updates);
         notes=GitHubRelease.LATEST;
         check.setEnabled(false);
         check.setAlpha(.55f);

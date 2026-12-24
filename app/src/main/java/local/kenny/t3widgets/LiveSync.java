@@ -53,6 +53,9 @@ public class LiveSync extends Service implements DeviceStream.Listener {
         @Override public void onReceive(Context c,Intent i) {
             if(!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) &&
                     !Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) return;
+            if(Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction()))
+                c.getSystemService(NotificationManager.class).cancel(ReleaseAlerts.NOTICE);
+            ReleaseJob.configure(c);
             // Old versions only knew a compile-time host. Clear stale launcher data on upgrade.
             if(Mac.host(c)==null) { Status.changeMac(c,null,null); return; }
             if(Widgets.hasDataWidgets(c) && !startIfEnabled(c)) RefreshJob.configure(c);
