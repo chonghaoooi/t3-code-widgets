@@ -2,39 +2,52 @@
 
 [Home](../README.md) · [Install](setup.md) · [Credits and limits](#credits-and-limits) · [Activity and shortcuts](#activity-and-shortcuts)
 
-These 14 widgets use the same connection to your Mac. All previews use sample data. Sizes are columns × rows. Your launcher determines the exact space available.
+All 15 widgets share one connection to your Mac. These previews use sample data. Sizes are columns × rows. Your launcher determines the exact space available.
 
-## A five-column home screen
+## Recommended layout
 
 <p align="center">
-  <img src="images/home.png" width="46%" alt="While running, Dashboard shows an approval above the current agent reply and eight recent threads.">
-  &nbsp;
-  <img src="images/home-idle.png" width="46%" alt="When idle, Dashboard offers New chat and Agent shows seven days of completed runs and median runtime.">
+  <img src="images/home.png" width="384" alt="A full-width Codex credit balance, two limit meters and a seven-day chart above six recent threads.">
 </p>
 
-Add each widget separately from **T3 Widgets**. Put **Dashboard** across the top at **5 × 2**. Below it, use **Agent** at **3 × 4** and **Recent threads** at **2 × 4**. On Android 12 and later, the two lower widgets start at 2 × 3. Hold and drag their edges to resize. A four-column screen fits them side by side at two columns each.
+Open **T3 Widgets** and tap **Add** beside the first two previews. Hold each widget and drag its edges to fill four or five columns.
 
-- **Dashboard** opens the latest thread waiting on a question or approval. With no requests it opens an active thread, then offers **New chat** when idle. If several threads need attention the header shows a count. Tap **Running** for the first active or queued thread. **Done today** counts successful runs since midnight on the Mac.
-- **Agent** follows the most recently active running thread, then a waiting or queued run, then a result for up to 15 minutes after completion. Widen it to see the model. Scroll back through replies and grouped activity on Android 12 or later. Android 8–11 shows the latest text. Tap to open the full conversation. When idle, the 3 × 4 layout can show a week of completions, median runtime and a new chat shortcut.
-- **Recent threads** lists each thread once, newest update first, across all statuses. Narrow layouts stack status and age below the title and can hide the age. Resize vertically for up to eight threads. **Needs input** means the agent has a question. **Approval** means there's a request to review.
+- **Usage & credits** goes across the top. Two rows fit the Codex balance and two provider meters. At 280 × 228 dp or larger, a chart shows completed runs on each of the last seven days. Today is on the right. The bars count runs, and credits are shown separately.
+- **Recent threads** goes below it. The newest update comes first, across all statuses. At 250 × 244 dp or larger, each title gets its own line with the status underneath and the age at the right. Scroll through up to eight threads on Android 12 or later. On earlier versions, stretch the widget vertically to show more rows. Tap any row to open the thread.
+- **Needs input** means an agent has asked a question. **Approval** means a request is waiting for review. Finished, queued, cancelled, interrupted and failed threads stay in the list.
 
-Pinning Agent enables assistant text on your home screen. The in-app gallery always shows sample replies. [What the phone receives](setup.md#privacy)
+For a smaller layout, use a two-row Usage widget and give the extra height to the thread list. **More widgets** includes a standalone credit balance, the weekly chart and a breakdown by model.
 
 ## Credits and limits
 
 <p align="center">
-  <img src="images/limits.png" width="54%" alt="Dashboard with Codex and Claude usage bars and reset times">
+  <img src="../app/src/main/res/drawable-xxhdpi/preview_usage.png" width="54%" alt="Usage and credits with two limits and seven days of activity">
   &nbsp;
   <img src="../app/src/main/res/drawable-xxhdpi/preview_credits.png" width="30%" alt="Codex credits balance">
 </p>
 
-**Codex credits · 2 × 2** shows the available balance for the Mac's default Codex CLI account rounded to two decimal places. A missing balance means unavailable. Reset credits and session or weekly limits are separate. Tap the balance to open Usage in T3 Code.
+**Usage & credits** and **Codex credits · 2 × 2** show the balance for the Mac’s default Codex CLI account, rounded to two decimal places. A dash means the balance is unavailable. A zero means the account has no credits left. Tap the balance to open Usage in T3 Code.
 
-The bridge checks the balance about once a minute while connected and the gallery is open or either Dashboard or Codex credits is pinned. Refresh requests within ten seconds reuse the previous reading. If the CLI times out, the widget may show **Saved** for up to ten minutes.
+The bridge checks the balance about once a minute while connected if the gallery is open or Usage & credits, Dashboard or Codex credits is pinned. Refresh requests within ten seconds reuse the previous reading. If the CLI times out, the widget may show **Saved** for up to ten minutes.
 
-**Dashboard · expanded** shows default Codex and Claude account limits at about three rows tall, with a minimum of 286 × 252 dp at standard text size. Each bar shows whichever window has less remaining, session or weekly. Ties use the later reset. Times follow the phone's time zone. Tap a bar for the [T3 Code Usage view](https://github.com/pingdotgg/t3code/blob/main/docs/user/usage.md), including shared accounts. The widget keeps accounts separate.
+**Usage & credits** shows the default Codex and Claude accounts separately. Each meter shows the percentage remaining in the tighter of the session and weekly limits. White changes to amber at 20% remaining and red at 5%. Ties use the later reset. Times follow the phone's time zone. Tap a bar for the [T3 Code Usage view](https://github.com/pingdotgg/t3code/blob/main/docs/user/usage.md), including shared accounts.
 
 Codex limits come from the same CLI request as the balance. The bridge uses T3’s default account cache for Claude and as a fallback for Codex. Readings over 15 minutes old show **Saved** with the time checked. Expired or day-old readings are omitted. Refreshing asks for the latest available snapshot without forcing a provider login.
+
+## Dashboard and Agent
+
+<p align="center">
+  <img src="images/limits.png" width="46%" alt="Expanded Dashboard with Codex and Claude limits">
+  &nbsp;
+  <img src="images/home-idle.png" width="40%" alt="Dashboard above Agent and a narrow Recent threads list">
+</p>
+
+For a side-by-side layout, open **More widgets** and add **Agent**. It and **Recent threads** start at 2 × 3 on Android 12 or later. Give Agent a third column on a five-column grid. Narrow thread lists stack the status below the title and may hide the age.
+
+- **Dashboard** opens the latest thread waiting for an answer or approval, then an active thread, then **New chat**. Tap **Running** to jump to an active or queued thread. **Done today** counts successful runs since midnight on the Mac. At 286 × 252 dp or larger with standard text size, Dashboard also shows both provider limits.
+- **Agent** follows the most recently active running thread, then a waiting or queued run, then a result for up to 15 minutes after completion. Scroll through replies and grouped activity on Android 12 or later. Android 8–11 shows the latest text. When idle, a tall widget can show weekly completions and median runtime.
+
+Pinning Agent enables assistant text on your home screen. The gallery always shows sample replies. [What the phone receives](setup.md#privacy)
 
 ## Activity and shortcuts
 

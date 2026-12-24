@@ -1,8 +1,9 @@
 <resources>
+    <string name="desc_usage">Codex credits, provider limits and a seven-day chart of completed runs. Tap for usage details.</string>
     <string name="desc_overview">Running threads, requests and completed runs today.</string>
     <string name="desc_running">See working agents and open their threads.</string>
     <string name="desc_inbox">Catch approvals and questions.</string>
-    <string name="desc_recent">See the latest threads across all statuses. Tap a thread to open it.</string>
+    <string name="desc_recent">See thread titles, status and age. Widen for a scrolling list on Android 12 and later.</string>
     <string name="desc_week">Completed runs over the last seven days.</string>
     <string name="desc_actions">Start a chat, resume work, check limits or open T3.</string>
     <string name="desc_resume">Open your latest thread.</string>

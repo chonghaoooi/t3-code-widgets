@@ -1,0 +1,51 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settingsScroll" style="@style/Fill" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp" android:paddingTop="16dp" android:paddingBottom="24dp"
+        android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+                android:layout_marginStart="-12dp" android:padding="12dp" android:scaleType="fitCenter"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/back" android:rotation="180"/>
+            <TextView style="@style/Label" android:textSize="24sp" android:text="@string/settings"/>
+        </LinearLayout>
+        <TextView style="@style/Label" android:textSize="17sp" android:layout_marginTop="26dp"
+            android:text="@string/app_updates"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/card" android:layout_marginTop="12dp"
+            android:paddingHorizontal="18dp" android:paddingTop="20dp" android:paddingBottom="6dp">
+            <TextView android:id="@+id/installedVersion" style="@style/ConnectText" android:textSize="17sp"
+                android:textColor="#F5F5F5" android:fontFamily="sans-serif-medium"/>
+            <TextView android:id="@+id/updateStatus" style="@style/ConnectText" android:layout_marginTop="8dp"
+                android:textSize="14sp" android:text="@string/update_hint" android:accessibilityLiveRegion="polite"/>
+            <Button android:id="@+id/checkUpdates" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="50dp" android:layout_marginTop="18dp"
+                android:background="@drawable/connect_button" android:text="@string/check_updates"
+                android:paddingHorizontal="10dp" android:textColor="#060606" android:textAllCaps="false" android:textSize="15sp"/>
+            <TextView style="@style/ConnectText" android:id="@+id/releaseNotes" android:gravity="center"
+                android:layout_marginTop="4dp" android:minHeight="48dp" android:text="@string/release_notes"
+                android:textSize="14sp" android:fontFamily="sans-serif-medium"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widgetOptions" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView style="@style/Label" android:textSize="17sp" android:layout_marginTop="28dp"
+                android:text="@string/widget_settings"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/card" android:layout_marginTop="12dp"
+                android:paddingHorizontal="18dp">
+                <Switch android:id="@+id/automaticRefresh" style="@style/ConnectText" android:textColor="#F5F5F5"
+                    android:text="@string/auto_refresh" android:textSize="16sp" android:fontFamily="sans-serif-medium"
+                    android:paddingTop="12dp" android:minHeight="48dp" android:switchPadding="10dp"
+                    android:saveEnabled="false"/>
+                <TextView android:id="@+id/refreshDetail" style="@style/ConnectText" android:textSize="13sp"
+                    android:paddingBottom="16dp"/>
+                <TextView android:layout_width="match_parent" android:layout_height="1dp" android:background="#242424"/>
+                <TextView android:id="@+id/manageConnection" style="@style/ConnectText" android:textSize="16sp"
+                    android:textColor="#F5F5F5" android:gravity="center_vertical" android:minHeight="58dp"
+                    android:text="@string/mac_settings" android:drawablePadding="8dp" android:fontFamily="sans-serif-medium"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

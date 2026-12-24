@@ -13,8 +13,8 @@ final class Artwork {
             MUTED=0xFFA3A3A3, FAINT=0xFF838383,
             PRIMARY=0xFF346BF1, BLUE=0xFF51A2FF, WARNING=0xFFFFB900, ERROR=0xFFFF6467;
     static final String[] names = {"Overview", "In progress", "Needs you", "Recent threads",
-                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity", "Finished", "Codex credits", "Agent", "Dashboard"};
-    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9, FINISHED=10, CREDITS=11, AGENT=12, DASHBOARD=13;
+                                  "This week", "Quick actions", "Resume", "New chat", "Workspace", "Model activity", "Finished", "Codex credits", "Agent", "Dashboard", "Usage & credits"};
+    static final int OVERVIEW=0, RUNNING=1, INBOX=2, RECENT=3, WEEK=4, ACTIONS=5, RESUME=6, NEW=7, WORKSPACE=8, MODELS=9, FINISHED=10, CREDITS=11, AGENT=12, DASHBOARD=13, USAGE=14;
 
     private static void line(Canvas c, Paint p, float... xy) {
         Path path = new Path();
@@ -83,6 +83,25 @@ final class Artwork {
         p.setColor(color);
         if(total>0) c.drawRoundRect(0,0,600f*count/total,12,6,6,p);
         return b;
+    }
+    // Each tick is five percentage points. Clip the final tick to the actual balance.
+    static Bitmap meter(double left,int color) {
+        Bitmap bitmap=Bitmap.createBitmap(600,68,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(bitmap);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        for(int i=0;i<20;i++) {
+            int x=i*30;
+            paint.setColor(0xFF292929);
+            canvas.drawRoundRect(x,0,x+22,68,5,5,paint);
+            float part=(float)Math.min(1,left/5-i);
+            if(part<=0) continue;
+            canvas.save();
+            canvas.clipRect(x,0,x+Math.max(1,part*22),68);
+            paint.setColor(color);
+            canvas.drawRoundRect(x,0,x+22,68,5,5,paint);
+            canvas.restore();
+        }
+        return bitmap;
     }
     static Bitmap trend(int[] days) {
         Bitmap b=Bitmap.createBitmap(210,72,Bitmap.Config.ARGB_8888);

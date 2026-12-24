@@ -1,0 +1,29 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card" style="@style/Panel" android:paddingTop="2dp" android:paddingBottom="6dp">
+    <LinearLayout android:id="@+id/balance" style="@style/Down"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:baselineAligned="false" android:layout_weight="0.74">
+        <ImageView android:id="@+id/icon" android:layout_width="44dp" android:layout_height="match_parent"
+            android:paddingHorizontal="8dp" android:layout_marginStart="-8dp" android:layout_marginEnd="3dp"
+            android:src="@drawable/t3" android:contentDescription="@string/open_gallery"/>
+        <TextView style="@style/Metric" android:id="@+id/creditAmount" android:fontFeatureSettings="tnum"/>
+        <TextView style="@style/Hint" android:id="@+id/creditLabel"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="8dp"/>
+        <ImageView android:id="@+id/refresh" android:layout_width="44dp" android:layout_height="match_parent"
+            android:paddingHorizontal="12dp" android:layout_marginEnd="-11dp" android:contentDescription="@string/refresh"/>
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="1dp" android:background="#242424"/>
+    <LinearLayout android:id="@+id/limits" style="@style/Down" android:orientation="horizontal"
+        android:baselineAligned="false" android:gravity="center_vertical"/>
+    <LinearLayout android:id="@+id/usageWeek" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="76dp" android:visibility="gone"
+        android:paddingBottom="6dp" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="vertical" android:layout_marginEnd="16dp">
+            <TextView style="@style/Label" android:id="@id/weekCount"/>
+            <TextView style="@style/Hint" android:id="@id/weekNote" android:layout_marginTop="2dp"/>
+        </LinearLayout>
+        <ImageView style="@style/Across" android:id="@id/chart" android:contentDescription="@null"
+            android:scaleType="fitCenter"/>
+    </LinearLayout>
+</LinearLayout>

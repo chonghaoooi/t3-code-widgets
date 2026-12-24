@@ -38,11 +38,28 @@ public class GalleryTest {
         try(FileOutputStream out=new FileOutputStream(new File(dir,"gallery.png"))){
             image.compress(Bitmap.CompressFormat.PNG,100,out);
         }
-        assertNotNull(root.findViewById(R.id.focusThread));
-        assertNull(root.findViewById(R.id.limitBar));
-        assertEquals(3,((android.view.ViewGroup)root.findViewById(R.id.strip)).getChildCount());
-        assertEquals("Recent",((TextView)root.findViewById(R.id.heading)).getText().toString());
+        assertNull(root.findViewById(R.id.focusThread));
+        assertEquals("2,486.73",((TextView)root.findViewById(R.id.creditAmount)).getText().toString());
+        assertEquals(2,((android.view.ViewGroup)root.findViewById(R.id.limits)).getChildCount());
+        assertEquals(View.VISIBLE,root.findViewById(R.id.chart).getVisibility());
+        assertEquals("Recent threads",((TextView)root.findViewById(R.id.heading)).getText().toString());
+        assertEquals("Polish the settings page",((TextView)root.findViewById(R.id.title)).getText().toString());
+        assertNull(root.findViewById(R.id.compose));
+        java.util.ArrayList<View> controls=new java.util.ArrayList<>();
+        root.findViewsWithText(controls,"More widgets",View.FIND_VIEWS_WITH_TEXT);
+        assertEquals(1,controls.size());
+        assertTrue(controls.get(0).performClick());
         assertNotNull(root.findViewById(R.id.compose));
-        assertNotNull(root.findViewById(R.id.chart));
+        assertNotNull(root.findViewById(R.id.focusThread));
+        assertNull(root.findViewById(R.id.updates));
+        for(String name:Artwork.names) {
+            java.util.ArrayList<View> add=new java.util.ArrayList<>();
+            root.findViewsWithText(add,"Add "+name,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertEquals(name,1,add.size());
+        }
+        assertTrue(controls.get(0).performClick());
+        s.data.getJSONObject("codexCredits").put("balance","123");
+        g.show(s);
+        assertEquals("123",((TextView)root.findViewById(R.id.creditAmount)).getText().toString());
     }
 }

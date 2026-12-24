@@ -1,0 +1,25 @@
+<resources>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="app_updates">App updates</string>
+    <string name="installed_version">T3 Widgets · v%1$s installed</string>
+    <string name="update_hint">Check GitHub for the latest stable Android release.</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="checking_updates">Checking GitHub…</string>
+    <string name="current_release">You’re up to date.</string>
+    <string name="ahead_release">Your version is newer than v%1$s on GitHub.</string>
+    <string name="release_waiting">v%1$s is out. The Android download isn’t ready yet.</string>
+    <string name="custom_build">v%1$s is available. This copy uses a different signing key. Rebuild with your original key to update.</string>
+    <string name="available_release">v%1$s is available · %2$s\nOpen the downloaded APK and tap Update.</string>
+    <string name="download_update">Download v%1$s  ↗</string>
+    <string name="release_notes">Release notes  ↗</string>
+    <string name="update_problem">Couldn’t check GitHub. Check your connection and try again.</string>
+    <string name="update_limit">GitHub has paused update checks. Try again later or open the release notes.</string>
+    <string name="browser_missing">No browser could open this link.</string>
+    <string name="widget_settings">Widgets</string>
+    <string name="auto_refresh">Automatic refresh</string>
+    <string name="refresh_on">Pauses while your phone is locked</string>
+    <string name="refresh_off">Refreshes about every 30 minutes</string>
+    <string name="refresh_paused">Android paused refresh. Reopen the gallery to retry.</string>
+    <string name="mac_settings">Manage Mac connection</string>
+</resources>

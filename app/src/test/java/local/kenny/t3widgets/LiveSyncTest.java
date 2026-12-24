@@ -194,6 +194,20 @@ public class LiveSyncTest {
         assertThrows(IOException.class,()->DeviceStream.readEvent(in));
         assertThrows(IOException.class,()->DeviceStream.readEvent(new ByteArrayInputStream(new byte[65538])));
     }
+    @Test public void usageOnlyRequestsBalanceAndLimitsWithoutAssistantReplies() throws Exception {
+        Status.unsubscribe(listener);
+        AppWidgetManager manager=AppWidgetManager.getInstance(c);
+        shadowOf(manager).bindAppWidgetId(45,Widgets.provider(c,Artwork.USAGE));
+        start();
+        assertTrue(service.current.credits);
+        assertTrue(service.current.limits);
+        assertFalse(service.current.agent);
+        service.receive(WidgetTest.sample().data.toString());
+        advance(65);
+        assertEquals(1,service.sessions);
+        assertFalse(Status.cached(c).data.has("agent"));
+        assertTrue(Widgets.needsClock(c));
+    }
     @Test public void dashboardSharesOneStreamWithoutRequestingAgentText() throws Exception {
         Status.unsubscribe(listener);
         AppWidgetManager manager=AppWidgetManager.getInstance(c);

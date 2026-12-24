@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.12](https://github.com/chonghaoooi/t3-code-widgets/releases/tag/v1.12) · December 24, 2026
+
+- Open **Settings** from the gallery or Mac setup screen. Tap **Check for updates** to check GitHub for a newer stable Android release.
+- See the download size and release notes before opening the APK link. Android asks you to confirm the update. The app skips older versions and warns about custom signing keys.
+- **Automatic refresh** for your widgets now lives in Settings. It keeps your previous preference. App update checks run only on request.
+
+## 1.11 · December 24, 2026
+
+These widget changes are included in the 1.12 public release.
+
+- **Usage & credits** shows Codex credits and the remaining Codex and Claude limits with local reset times. Stretch it taller for a seven-day chart of completed runs.
+- **Recent threads** gives wide widgets a line for each title and a separate status. On Android 12 or later, scroll through up to eight recent threads and tap a row to reopen it.
+- The gallery opens with those two widgets. Find standalone credits, weekly activity, model activity and the rest under **More widgets**.
+- Both widgets share the current Mac connection. Existing 1.9 and 1.10 bridges need no changes.
+
 ## [1.10](https://github.com/chonghaoooi/t3-code-widgets/releases/tag/v1.10) · December 23, 2026
 
 - Download a signed Android APK and connect it to your own Mac. The Mac kit now installs only the bridge.

@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Panel" android:id="@id/card">
+    <include layout="@layout/widget_header"/>
+    <LinearLayout style="@style/Down" android:id="@id/body" android:orientation="vertical" android:gravity="center"/>
+    <ListView android:id="@+id/recentList" style="@style/Down"
+        android:divider="#1E1E1E" android:dividerHeight="1dp" android:scrollbars="vertical"
+        android:cacheColorHint="@android:color/transparent" android:visibility="gone"/>
+</LinearLayout>

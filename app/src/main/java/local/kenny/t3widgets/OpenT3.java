@@ -23,6 +23,23 @@ public final class OpenT3 extends Activity {
         Intent i = new Intent(ctx, OpenT3.class).setData(Uri.parse("t3widget://open/"+path));
         return PendingIntent.getActivity(ctx,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
+    static final String RECENT_PATH="local.kenny.t3widgets.RECENT_PATH";
+    private static final String RECENT_ACTION="local.kenny.t3widgets.OPEN_RECENT";
+    // A collection needs a mutable template. Only accept a path from the current Mac's list.
+    @android.annotation.TargetApi(31)
+    static PendingIntent recentTemplate(Context c) {
+        Intent intent=new Intent(c,OpenT3.class).setAction(RECENT_ACTION);
+        return PendingIntent.getActivity(c,1,intent,PendingIntent.FLAG_MUTABLE);
+    }
+    static String recentPath(Status s,String requested) {
+        if(s.data==null || requested==null) return HOME;
+        String group=s.data.has("recentThreads")?"recentThreads":"recent";
+        for(int i=0;i<8 && s.item(group,i)!=null;i++) {
+            String path=thread(s.data,s.item(group,i));
+            if(path.equals(requested)) return path;
+        }
+        return HOME;
+    }
     static String installed(Context c) {
         for(String suffix : new String[]{"", ".preview", ".dev"}) {
             if(c.getPackageManager().getLaunchIntentForPackage(PACKAGE+suffix)!=null) return PACKAGE+suffix;
@@ -53,7 +70,9 @@ public final class OpenT3 extends Activity {
         super.onCreate(saved);
         String prefix = "t3widget://open/";
         String data = getIntent().getDataString();
-        if(data!=null && data.startsWith(prefix)) launch(this,data.substring(prefix.length()));
+        if(RECENT_ACTION.equals(getIntent().getAction())) {
+            launch(this,recentPath(Status.cached(this),getIntent().getStringExtra(RECENT_PATH)));
+        } else if(data!=null && data.startsWith(prefix)) launch(this,data.substring(prefix.length()));
         finish();
     }
 }

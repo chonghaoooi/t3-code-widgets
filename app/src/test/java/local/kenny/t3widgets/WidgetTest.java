@@ -191,9 +191,127 @@ public class WidgetTest {
         View idle=draw(AGENT,s,144,320,"-idle-side");
         assertEquals("Idle",((TextView)idle.findViewById(R.id.emptyTitle)).getText().toString());
     }
+    @Test public void recentScrollsWithValidatedThreadDestinations() throws Exception {
+        Status s=sample();
+        View v=draw(RECENT,s,330,320,"-scroll");
+        android.widget.ListView list=v.findViewById(R.id.recentList);
+        assertEquals(8,list.getCount());
+        assertEquals(0,list.getFirstVisiblePosition());
+        assertTrue(list.canScrollVertically(1));
+        assertEquals(5,list.getChildCount());
+        assertTrue(list.getChildAt(4).getBottom()<=list.getHeight()+1);
+        for(int i:new int[]{0,1,7}) {
+            if(i==7) list.scrollListBy(list.getHeight());
+            View row=list.getChildAt(i-list.getFirstVisiblePosition());
+            assertNotNull(row);
+            assertEquals(s.item("recentThreads",i).optString("title"),((TextView)row.findViewById(R.id.title)).getText().toString());
+            assertTrue(list.performItemClick(row,i,list.getItemIdAtPosition(i)));
+            android.content.Intent intent=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity();
+            assertEquals(OpenT3.class.getName(),intent.getComponent().getClassName());
+            assertEquals("threads/mac/thread%3A"+i,OpenT3.recentPath(s,intent.getStringExtra(OpenT3.RECENT_PATH)));
+        }
+        assertEquals(OpenT3.HOME,OpenT3.recentPath(s,"threads/other/thread%3A0"));
+        assertEquals(OpenT3.HOME,OpenT3.recentPath(s,OpenT3.NEW_CHAT));
+        assertEquals(OpenT3.HOME,OpenT3.recentPath(new Status(null,0,true),"threads/mac/thread%3A0"));
+        Widgets.render(c,RECENT,s,158,240).reapply(c,v);
+        assertEquals(View.GONE,list.getVisibility());
+        assertEquals(View.VISIBLE,v.findViewById(R.id.body).getVisibility());
+        Widgets.render(c,RECENT,s,330,320).reapply(c,v);
+        assertEquals(View.VISIBLE,list.getVisibility());
+        assertEquals(View.GONE,v.findViewById(R.id.body).getVisibility());
+        Widgets.render(c,RECENT,new Status(null,0,true),330,320).reapply(c,v);
+        assertEquals(View.GONE,list.getVisibility());
+        assertEquals(View.VISIBLE,v.findViewById(R.id.emptyTitle).getVisibility());
+    }
+    @Test public void usageFitsMinimumAndAccessibleSizes() throws Exception {
+        Status s=sample();
+        float original=c.getResources().getConfiguration().fontScale;
+        try {
+            for(float scale:new float[]{1,1.6f,2}) {
+                RuntimeEnvironment.setFontScale(scale);
+                for(int w:new int[]{216,260,300,354,384}) {
+                    int h=w==216?110:w==260?126:w==300?145:w==354?236:204;
+                    View v=draw(USAGE,s,w,h,"-size"+w+"-"+scale);
+                    assertFits(v.findViewById(R.id.creditAmount));
+                    assertFits(v.findViewById(R.id.creditLabel));
+                    ViewGroup meters=v.findViewById(R.id.limits);
+                    assertEquals(2,meters.getChildCount());
+                    for(int i=0;i<2;i++) {
+                        View meter=meters.getChildAt(i);
+                        assertFits(meter.findViewById(R.id.providerName));
+                        assertFits(meter.findViewById(R.id.remaining));
+                        assertFits(meter.findViewById(R.id.resetTime));
+                    }
+                }
+            }
+        } finally { RuntimeEnvironment.setFontScale(original); }
+    }
+    @Test public void usageSeparatesLimitsCreditsAndHistory() throws Exception {
+        Status s=sample();
+        View v=draw(USAGE,s,330,148,"-usage");
+        assertOpens(v,OpenT3.LIMITS);
+        assertEquals("2,486.73",((TextView)v.findViewById(R.id.creditAmount)).getText().toString());
+        assertEquals("Codex credits",((TextView)v.findViewById(R.id.creditLabel)).getText().toString());
+        assertEquals(View.GONE,v.findViewById(R.id.usageWeek).getVisibility());
+        ViewGroup meters=v.findViewById(R.id.limits);
+        assertOpens(meters.getChildAt(0),OpenT3.LIMITS);
+        assertOpens(meters.getChildAt(1),OpenT3.LIMITS);
+        assertEquals("14% left",((TextView)meters.getChildAt(0).findViewById(R.id.remaining)).getText().toString());
+        assertEquals("86% left",((TextView)meters.getChildAt(1).findViewById(R.id.remaining)).getText().toString());
+        assertEquals(WARNING,((TextView)v.findViewById(R.id.remaining)).getCurrentTextColor());
+        Widgets.render(c,USAGE,s,384,260).reapply(c,v);
+        assertEquals(2,meters.getChildCount());
+        assertEquals(View.VISIBLE,v.findViewById(R.id.usageWeek).getVisibility());
+        assertEquals("46 runs",((TextView)v.findViewById(R.id.weekCount)).getText().toString());
+        JSONObject credits=s.data.getJSONObject("codexCredits");
+        credits.put("balance","0");
+        JSONObject codex=s.data.getJSONObject("limits").getJSONObject("codex");
+        codex.put("left",0);
+        Widgets.render(c,USAGE,s,330,148).reapply(c,v);
+        assertEquals(View.GONE,v.findViewById(R.id.usageWeek).getVisibility());
+        assertEquals("0",((TextView)v.findViewById(R.id.creditAmount)).getText().toString());
+        assertEquals("0% left",((TextView)v.findViewById(R.id.remaining)).getText().toString());
+        assertEquals(View.VISIBLE,v.findViewById(R.id.limitBar).getVisibility());
+        assertEquals(ERROR,((TextView)v.findViewById(R.id.remaining)).getCurrentTextColor());
+        credits.put("stale",true);
+        codex.put("savedAt",Instant.now().minusSeconds(1000).getEpochSecond());
+        Widgets.render(c,USAGE,s,330,148).reapply(c,v);
+        assertEquals("Saved credits",((TextView)v.findViewById(R.id.creditLabel)).getText().toString());
+        assertTrue(((TextView)v.findViewById(R.id.resetTime)).getText().toString().contains("Saved"));
+        codex.put("reset",Instant.now().minusSeconds(1).getEpochSecond());
+        s.data.remove("codexCredits");
+        Widgets.render(c,USAGE,s,330,148).reapply(c,v);
+        assertEquals("—",((TextView)v.findViewById(R.id.creditAmount)).getText().toString());
+        assertEquals("—",((TextView)v.findViewById(R.id.remaining)).getText().toString());
+        assertEquals(View.INVISIBLE,v.findViewById(R.id.limitBar).getVisibility());
+        Widgets.render(c,USAGE,new Status(s.data,s.synced,true),330,148).reapply(c,v);
+        assertTrue(((TextView)v.findViewById(R.id.creditLabel)).getText().toString().contains("Offline"));
+        Widgets.render(c,USAGE,new Status(null,0,true),330,148).reapply(c,v);
+        assertEquals("Offline · Check Tailscale",((TextView)v.findViewById(R.id.note)).getText().toString());
+        assertNull(v.findViewById(R.id.limitBar));
+        Widgets.render(c,USAGE,sample(),330,148).reapply(c,v);
+        assertEquals(View.VISIBLE,v.findViewById(R.id.creditLabel).getVisibility());
+        assertEquals(2,meters.getChildCount());
+    }
+    @Test public void usageRedrawsOnlyForVisibleReadings() throws Exception {
+        Status s=sample();
+        java.util.List<Object> base=Widgets.displayKey(c,USAGE,s,330,148);
+        java.util.List<Object> tall=Widgets.displayKey(c,USAGE,s,330,270);
+        s.item("recentThreads",0).put("state","Failed");
+        s.data.getJSONObject("codexCredits").put("balance","2486.729");
+        assertEquals(tall,Widgets.displayKey(c,USAGE,s,330,270));
+        s.data.getJSONArray("week").put(6,10);
+        assertEquals(base,Widgets.displayKey(c,USAGE,s,330,148));
+        assertNotEquals(tall,Widgets.displayKey(c,USAGE,s,330,270));
+        s.data.getJSONObject("limits").getJSONObject("codex").put("left",15);
+        assertNotEquals(base,Widgets.displayKey(c,USAGE,s,330,148));
+        s.data.getJSONObject("limits").getJSONObject("codex").put("left",14);
+        s.data.getJSONObject("codexCredits").put("balance","5");
+        assertNotEquals(base,Widgets.displayKey(c,USAGE,s,330,148));
+    }
     @Test public void recentShowsMixedStatesAndOpensEachThread() throws Exception {
         Status s=sample();
-        View expanded=draw(RECENT,s,330,320,"-expanded");
+        View expanded=draw(RECENT,s,330,430,"-expanded");
         ViewGroup body=expanded.findViewById(R.id.body);
         assertEquals(15,body.getChildCount());
         assertNull(expanded.findViewById(R.id.meta));
@@ -274,6 +392,11 @@ public class WidgetTest {
         home.item("recentThreads",4).put("title","Add CSV export");
         home.item("recentThreads",5).put("title","Integration tests");
         home.item("recentThreads",7).put("title","Update docs");
+        home.data.put("weekday",java.time.LocalDate.now().getDayOfWeek().getValue()-1);
+        draw(USAGE,home,384,204,"-home");
+        draw(USAGE,home,384,286,"-tall");
+        draw(RECENT,home,384,430,"-full");
+        draw(RECENT,s,384,348,"-wide");
         draw(DASHBOARD,home,384,204,"-home");
         draw(DASHBOARD,home,384,316,"-tall");
         draw(AGENT,home,222,430,"-home");
@@ -294,7 +417,7 @@ public class WidgetTest {
             boolean list=k>=RUNNING && k<=RECENT || k==MODELS;
             View connected=draw(k,s,k==NEW?76:k==RESUME || k==CREDITS?158:330,k==NEW?76:k==WORKSPACE || k==AGENT?316:k==RESUME?156:list?208:148,"");
             checkQuietHeader(connected);
-            if(k!=NEW && k!=DASHBOARD) assertEquals(View.GONE,connected.findViewById(R.id.sync).getVisibility());
+            if(k!=NEW && k!=DASHBOARD && k!=USAGE) assertEquals(View.GONE,connected.findViewById(R.id.sync).getVisibility());
             draw(k,s,k==NEW?44:k==RESUME?102:k==CREDITS?110:216,k==NEW?44:k==WORKSPACE || k==AGENT?180:list?132:100,"-small");
             draw(k,new Status(null,0,true),k==NEW?76:k==RESUME || k==CREDITS?158:330,k==NEW?76:k==WORKSPACE || k==AGENT?316:k==RESUME?156:list?208:148,"-offline");
         }

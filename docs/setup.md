@@ -11,7 +11,7 @@ The same APK pairs with your own Mac. The Mac runs T3 Code and serves a read-onl
 - **Mac** with [T3 Code](https://github.com/pingdotgg/t3code) and [Tailscale](https://tailscale.com/download/mac). Launch T3 Code once. The bridge reads `statev2.sqlite` and `environment-id` in `~/.t3/userdata/`.
 - **macOS Command Line Tools** for system Python and the optional QR preview. If needed, run `xcode-select --install` once. The Mac kit requires no Android developer tools or pip packages.
 - **Android 8 or later** with [Tailscale](https://tailscale.com/download/android). Sign in with the same user account on both devices. Use a tailnet with MagicDNS and [Tailscale Serve](https://tailscale.com/kb/1312/serve) available.
-- For chat shortcuts, install the [official T3 Code Android app](https://play.google.com/store/apps/details?id=com.t3tools.t3code) and connect it to the same Mac. Status widgets work independently. Scrolling through Agent history requires Android 12 or newer.
+- For chat shortcuts, install the [official T3 Code Android app](https://play.google.com/store/apps/details?id=com.t3tools.t3code) and connect it to the same Mac. Status widgets work independently. Scrolling in Recent threads and Agent requires Android 12 or newer.
 
 ## Install on Android
 
@@ -42,7 +42,15 @@ Tap **Mac** next to **Refresh** in the gallery. Enter a different address and ch
 
 ## Upgrade
 
-Install the latest APK over the current app and select **Update**. If you used 1.9, enter the Mac’s Tailscale name or paste the private APK link from the old installer the first time. The 1.9 bridge supports manual connection. Run the new Mac kit to add QR setup. Later versions remember your selected Mac.
+<img src="images/settings.png" width="290" alt="Settings page with the installed T3 Widgets version, Check for updates and Release notes">
+
+In **T3 Widgets 1.12 or later**, tap the gear at the top right of the gallery or the Mac setup screen. Under **App updates**, tap **Check for updates**. This works without a Mac or Tailscale connection.
+
+- If a newer stable Android build is available, tap **Download**, open the APK in your browser’s downloads and confirm **Update** in Android. Your Mac connection and pinned widgets carry over.
+- If your installed version is newer than the public release, keep it. You can check again after the next release. Drafts, prereleases and releases without an uploaded Android APK do not get a download button.
+- The app checks GitHub only when you tap the button. The request sends no Mac address, credit balance or thread data. **Release notes** opens GitHub separately.
+
+For older versions, install the latest APK over the current app and select **Update**. If you used 1.9, enter the Mac’s Tailscale name or paste the private APK link from the old installer the first time. The 1.9 bridge supports manual connection. Run the new Mac kit to add QR setup. Later versions remember your selected Mac. The 1.11 widgets work with the 1.9 and 1.10 bridges. Open the gallery to add **Usage & credits**. Existing **Recent threads** widgets pick up the new design when resized.
 
 If you built an older APK with your own signing key, Android cannot update it with a differently signed public APK. To preserve pinned widgets, [build from source](../CONTRIBUTING.md) with the original key. Alternatively, remove the self-built app and install the public APK, then add the widgets again. Uninstalling clears the phone cache and layout.
 
@@ -56,18 +64,19 @@ For Codex credits, sign in to the Codex CLI on the Mac. The bridge invokes the r
 | --- | --- |
 | The private link won't open or returns 403 | Check that both devices are connected under the same Tailscale login. Check `tailscale serve status` for HTTPS port 9453. |
 | The app says **Offline** | Wake the Mac, open T3 Code, then tap the refresh arrow. If the Mac’s name changed, rerun setup and use **Mac** to switch addresses. |
-| The stream stopped after a restart | Tap the T3 mark to reopen the gallery. Check Android’s background restrictions and the **Automatic updates** switch. |
+| The stream stopped after a restart | Tap the T3 mark to reopen the gallery. Check Android’s background restrictions and the **Settings → Automatic refresh** switch. |
 | An older widget won't shrink | Remove that home screen widget, then add it again. Some launchers cache the old minimum width. |
 | Limits are missing or marked **Saved** | Check the default accounts in T3 Code’s Usage view on the Mac. See [how readings expire](widgets.md#credits-and-limits). |
+| GitHub pauses update checks | Wait and try again later. You can still open **Release notes** to view the public release. |
 | Android refuses an update | Check the [signing and upgrade notes](#upgrade). |
 
 ## Updates and battery
 
-Opening the gallery starts automatic updates by default. Unlocked widgets share one HTTPS event stream. The Mac checks every five seconds, batches timestamp-only changes to at most once a minute and sends a heartbeat every 90 seconds when idle. The phone skips redraws when the visible data and tap targets stay the same.
+Opening the gallery starts automatic widget refresh by default. Unlocked widgets share one HTTPS event stream. The Mac checks every five seconds, batches timestamp-only changes to at most once a minute and sends a heartbeat every 90 seconds when idle. The phone skips redraws when the visible data and tap targets stay the same.
 
 Turning the screen off closes the stream, stops retries and pauses relative times. Unlocking requests a fresh snapshot. A [connected device foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device) keeps a notification while enabled and can resume after a reboot or app update with a data widget pinned. Android battery restrictions, force-stop, a sleeping Mac or network loss can interrupt it.
 
-For less frequent updates, turn off **Automatic updates**. All data widgets share a single network-dependent job scheduled about every 30 minutes. Android can defer it. **New chat** alone requires no background work.
+For less frequent updates, turn off **Settings → Automatic refresh**. All data widgets share a single network-dependent job scheduled about every 30 minutes. Android can defer it. **New chat** alone requires no background work.
 
 ## Privacy
 
@@ -76,7 +85,7 @@ The bridge opens T3’s SQLite database read-only. It listens on `127.0.0.1:1745
 | Requested by | Data sent to the phone |
 | --- | --- |
 | Standard feed | Project and thread titles, IDs, timestamps, models, status, activity categories and counts. No chat messages. |
-| Dashboard, Codex credits or the visible gallery | The default Codex credit balance, if available. Dashboard and the gallery also request usage percentages, window types and times. |
+| Usage & credits, Dashboard, Codex credits or the visible gallery | The default Codex credit balance, if available. Usage & credits, Dashboard and the gallery also request usage percentages, window types and times. |
 | Pinned Agent | Up to about 24 KiB of assistant text and grouped activity per snapshot. The bridge skips user messages, reasoning, tool arguments, raw output and attachments. |
 
 The app caches the ordinary snapshot in private preferences and keeps Agent text in memory. Replies can quote sensitive material and the launcher can retain the last rendered view. Remove Agent to stop requesting assistant text. The gallery uses a sample reply.

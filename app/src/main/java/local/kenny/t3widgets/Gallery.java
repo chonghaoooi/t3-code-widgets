@@ -4,7 +4,7 @@ import static local.kenny.t3widgets.Artwork.*;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
-import android.content.res.ColorStateList;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -15,18 +15,18 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RemoteViews;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 public final class Gallery extends Activity implements Status.Listener {
     private final FrameLayout[] slots=new FrameLayout[names.length];
     private final android.util.SparseArray<java.util.List<Object>> previews=new android.util.SparseArray<>();
-    private TextView connection, open, sync, detail;
-    private Switch live;
+    private TextView connection, open, sync;
     private boolean busy;
-    private final int[] heights={148,208,208,240,146,148,156,76,316,204,148,148,240,182};
-    private int boardWidth,agentWidth,recentWidth;
-    private static final int[] ORDER={DASHBOARD,RECENT,CREDITS,FINISHED,WORKSPACE,OVERVIEW,RUNNING,INBOX,MODELS,WEEK,ACTIONS,RESUME,NEW};
+    private LinearLayout more;
+    private final int[] heights={148,208,208,292,146,148,156,76,316,204,148,148,300,182,236};
+    private int boardWidth;
+    private static final int[] FEATURED={USAGE,RECENT};
+    private static final int[] MORE={CREDITS,WEEK,MODELS,DASHBOARD,AGENT,FINISHED,WORKSPACE,OVERVIEW,RUNNING,INBOX,ACTIONS,RESUME,NEW};
 
     private static boolean compact(int k) { return k==RESUME || k==CREDITS; }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -61,52 +61,56 @@ public final class Gallery extends Activity implements Status.Listener {
         return t;
     }
     private int previewWidth(int k) {
-        return k==RECENT?recentWidth:k==AGENT?agentWidth:k==DASHBOARD?boardWidth:k==NEW?76:compact(k)?158:320;
+        return k==NEW?76:compact(k)?158:k==AGENT?155:boardWidth;
     }
-    private void dashboardPreviews(LinearLayout root) {
-        boardWidth=Math.max(216,Math.min(420,getResources().getConfiguration().screenWidthDp-36));
-        recentWidth=Math.round((boardWidth+12)*.4f)-12;
-        agentWidth=boardWidth-12-recentWidth;
-        heights[DASHBOARD]=Math.max(154,Math.round(boardWidth*.53f));
-        heights[RECENT]=heights[AGENT]=Math.round(agentWidth*430f/222);
-        LinearLayout top=line(root,true,6);
-        text(top,"Dashboard   5 × 2",16,WHITE,true,true);
-        button(top,"＋ Add",v->pin(DASHBOARD)).setContentDescription("Add Dashboard");
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(boardWidth),dp(heights[DASHBOARD]));
-        size.topMargin=dp(10);
-        size.gravity=Gravity.CENTER_HORIZONTAL;
-        root.addView(slots[DASHBOARD]=new FrameLayout(this),size);
-        LinearLayout pair=line(root,true,12);
-        pair.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        for(int k:new int[]{AGENT,RECENT}) {
-            LinearLayout column=line(pair,false,0);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(previewWidth(k)),-2);
-            if(k==RECENT) params.setMarginStart(dp(12));
-            column.setLayoutParams(params);
-            column.setGravity(Gravity.CENTER_HORIZONTAL);
-            FrameLayout slot=slots[k]=new FrameLayout(this);
-            column.addView(slot,-1,dp(heights[k]));
-            if(k==AGENT) {
-                // The gallery never requests real agent replies for a preview.
-                ImageView sample=new ImageView(this);
-                sample.setImageResource(R.drawable.agent_example);
-                sample.setContentDescription("Agent example");
-                slot.addView(sample,-1,-1);
-            }
-            text(column,names[k],14,WHITE,true,false).setPadding(0,dp(10),0,dp(2));
-            text(column,k==AGENT?"3 × 4":"2 × 4",12,MUTED,false,false).setPadding(0,0,0,dp(8));
-            button(column,"＋ Add",v->pin(k)).setContentDescription("Add "+names[k]);
+    private void section(LinearLayout root,int k,boolean featured) {
+        int width=previewWidth(k);
+        LinearLayout heading=line(root,true,featured?12:20);
+        text(heading,names[k],featured?17:15,WHITE,true,true);
+        if(!featured) {
+            String size=k==NEW?"1 × 1":compact(k)?"2 × 2":k==AGENT?"2 × 3":k==DASHBOARD?"5 × 2":
+                    k==WORKSPACE?"4 × 4":heights[k]>=185?"4 × 3":"4 × 2";
+            text(heading,size,12,MUTED,false,false).setPadding(0,0,dp(12),0);
         }
-        text(line(root,false,16),"For a five-column home screen, add each widget separately. Hold and drag the edges of the two lower widgets to resize them from 2 × 3. The agent preview uses sample replies.",
+        button(heading,"＋ Add",v->pin(k)).setContentDescription("Add "+names[k]);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(width),dp(heights[k]));
+        size.topMargin=dp(8);
+        size.gravity=Gravity.CENTER_HORIZONTAL;
+        FrameLayout slot=slots[k]=new FrameLayout(this);
+        root.addView(slot,size);
+        if(k==AGENT) {
+            ImageView sample=new ImageView(this);
+            sample.setImageResource(R.drawable.agent_example);
+            sample.setContentDescription("Agent example");
+            slot.addView(sample,-1,-1);
+            text(line(root,false,8),"Sample replies. Pin Agent to show real replies on your home screen.",
+                    13,MUTED,false,false);
+        }
+    }
+    private void featuredWidgets(LinearLayout root) {
+        boardWidth=Math.max(216,Math.min(420,getResources().getConfiguration().screenWidthDp-36));
+        if(boardWidth<280) heights[USAGE]=150;
+        for(int k:FEATURED) section(root,k,true);
+        text(line(root,false,12),"Add both widgets, then hold and drag their edges to fill the screen width. Make Usage taller for a seven-day chart.",
                 13,MUTED,false,false).setLineSpacing(dp(2),1);
-        text(line(root,false,12),"Tap Codex credits to see usage limits in T3 Code, or stretch Dashboard to three rows to show the limits here. Figures use your Mac’s default accounts.",
-                13,MUTED,false,false).setLineSpacing(dp(2),1);
-        text(line(root,false,26),"More widgets",17,WHITE,true,false);
+    }
+    private void moreWidgets(LinearLayout root) {
+        TextView toggle=text(line(root,false,12),"More widgets  ＋",16,WHITE,true,false);
+        toggle.setMinHeight(dp(48));
+        more=line(root,false,0);
+        more.setVisibility(View.GONE);
+        toggle.setOnClickListener(v->{
+            boolean expand=more.getVisibility()!=View.VISIBLE;
+            if(expand && more.getChildCount()==0) for(int k:MORE) section(more,k,false);
+            more.setVisibility(expand?View.VISIBLE:View.GONE);
+            toggle.setText(expand?"Fewer widgets  −":"More widgets  ＋");
+            if(expand) show(Status.cached(this));
+        });
     }
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         if(Mac.host(this)==null) {
-            startActivity(new android.content.Intent(this,ConnectMac.class));
+            startActivity(new Intent(this,ConnectMac.class));
             finish();
             return;
         }
@@ -130,54 +134,22 @@ public final class Gallery extends Activity implements Status.Listener {
         open.setMinHeight(dp(44));
         open.setOnClickListener(v->OpenT3.launch(this,OpenT3.HOME));
 
-        LinearLayout panel=line(root,true,15);
-        panel.setPadding(dp(16),dp(14),dp(12),dp(14));
-        panel.setBackground(rounded(0xFF191919,17));
-        LinearLayout caption=line(panel,false,0);
-        caption.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        text(caption,"Automatic updates",16,WHITE,true,false);
-        detail=text(caption,"Pauses while locked",13,MUTED,false,false);
-        detail.setPadding(0,dp(3),0,0);
-        live=new Switch(this);
-        live.setContentDescription("Automatic updates from your Mac");
-        live.setChecked(LiveSync.enabled(this));
-        live.setThumbTintList(ColorStateList.valueOf(WHITE));
-        live.setTrackTintList(new ColorStateList(
-                new int[][]{{android.R.attr.state_checked},{}}, new int[]{PRIMARY,0xFF4B4B4B}));
-        panel.addView(live,-2,-2);
-        panel.setOnClickListener(v->live.toggle());
-        live.setOnCheckedChangeListener((v,on)->{
-            if(on==LiveSync.enabled(this)) return;
-            LiveSync.setEnabled(this,on);
-            if(on) startSession();
-            else show(Status.cached(this));
-        });
-
+        getLayoutInflater().inflate(R.layout.settings_button,bar,true);
+        bar.findViewById(R.id.settingsButton).setOnClickListener(v->startActivity(new Intent(this,WidgetSettings.class)));
+        featuredWidgets(root);
         LinearLayout status=line(root,true,3);
         connection=text(status,"Connecting…",13,MUTED,false,true);
         TextView mac=text(status,"Mac",13,WHITE,true,false);
         mac.setContentDescription("Manage Mac connection");
         mac.setMinHeight(dp(48));
         mac.setPadding(dp(12),0,dp(18),0);
-        mac.setOnClickListener(v->startActivity(new android.content.Intent(this,ConnectMac.class)));
+        mac.setOnClickListener(v->startActivity(new Intent(this,ConnectMac.class)));
         sync=text(status,"Refresh",13,WHITE,true,false);
         sync.setMinHeight(dp(44));
         sync.setOnClickListener(v->reload());
-        dashboardPreviews(root);
-        for(int k:ORDER) {
-            if(k==RECENT || k==DASHBOARD) continue;
-            FrameLayout slot=slots[k]=new FrameLayout(this);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(k==NEW?dp(76):compact(k)?dp(158):-1,dp(heights[k]));
-            lp.topMargin=dp(22);
-            root.addView(slot,lp);
-            LinearLayout section=line(root,true,8);
-            String size=k==NEW?"1 × 1":compact(k)?"2 × 2":k==WORKSPACE?"4 × 4":heights[k]>=185?"4 × 3":"4 × 2";
-            String helper=k==CREDITS?"Codex credits":k==FINISHED?"Finished threads":k==WORKSPACE?"Priority threads":k==MODELS?"Last 7 days":k==WEEK?"Daily completions":k==INBOX?"Approvals and questions":k==RUNNING?"Active runs":k==OVERVIEW?"Today":k==ACTIONS?"Shortcuts":k==RESUME?"Last active thread":"Start a thread";
-            text(section,size+"   ·   "+helper,12,MUTED,false,true).setPadding(dp(5),0,dp(4),0);
-            button(section,"＋ Add",v->pin(k)).setContentDescription("Add "+names[k]);
-        }
+        moreWidgets(root);
         TextView foot=text(line(root,false,28),
-                "Keep Tailscale connected and your Mac awake. Updates pause while locked and resume on unlock. If Android pauses updates, tap the T3 mark to reopen. Thread titles appear on the home screen.",
+                "Keep Tailscale connected and your Mac awake. Thread titles and account balances appear on your home screen.",
                 13,MUTED,false,false);
         foot.setLineSpacing(dp(3),1);
         setContentView(scroll);
@@ -202,7 +174,7 @@ public final class Gallery extends Activity implements Status.Listener {
         boolean started=LiveSync.startIfEnabled(this);
         if(!started) reload();
         else if(alreadyRunning) show(Status.cached(this));
-        if(!started && LiveSync.enabled(this)) detail.setText("Android paused updates. Reopen to retry.");
+        if(!started && LiveSync.enabled(this)) connection.setText(R.string.refresh_paused);
     }
     private void reload() {
         if(busy) return;
@@ -219,12 +191,14 @@ public final class Gallery extends Activity implements Status.Listener {
     }
     @Override public void show(Status s) {
         if(isFinishing() || isDestroyed() || Mac.host(this)==null) return;
-        live.setChecked(LiveSync.enabled(this));
-        detail.setText(!live.isChecked()?"Standard refresh · About 30 minutes":
-                LiveSync.connected()?"Connected · Pauses while locked":s.offline?"Reconnecting to your Mac…":"Pauses while locked");
         connection.setText(s.offline?"Offline · Check Tailscale":s.data==null?"Connecting…":"Updated at "+Widgets.syncText(s));
         connection.setTextColor(s.offline?WARNING:MUTED);
-        for(int k:ORDER) {
+        renderPreviews(FEATURED,s);
+        if(more.getVisibility()==View.VISIBLE) renderPreviews(MORE,s);
+    }
+    private void renderPreviews(int[] kinds,Status s) {
+        for(int k:kinds) {
+            if(k==AGENT) continue; // Only show sample replies in the gallery.
             FrameLayout slot=slots[k];
             java.util.List<Object> key=Widgets.displayKey(this,k,s,previewWidth(k),heights[k]);
             if(key.equals(previews.get(k))) continue;
@@ -233,7 +207,7 @@ public final class Gallery extends Activity implements Status.Listener {
             View rendered=preview(k,s).apply(this,slot);
             if(k!=NEW) {
                 rendered.findViewById(R.id.refresh).setOnClickListener(v->reload());
-                if(k!=DASHBOARD) rendered.findViewById(R.id.sync).setOnClickListener(v->reload());
+                if(k!=DASHBOARD && k!=USAGE) rendered.findViewById(R.id.sync).setOnClickListener(v->reload());
                 rendered.findViewById(R.id.icon).setOnClickListener(v->reload());
                 if(s.data==null && k!=ACTIONS) rendered.setOnClickListener(v->reload());
             }

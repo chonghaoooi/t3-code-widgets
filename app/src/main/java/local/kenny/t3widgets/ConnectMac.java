@@ -32,6 +32,8 @@ public final class ConnectMac extends Activity {
                     i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
             return i;
         });
+        findViewById(R.id.settingsButton).setOnClickListener(v->startActivity(new Intent(this,WidgetSettings.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         address=findViewById(R.id.macAddress);
         message=findViewById(R.id.connectMessage);
         button=findViewById(R.id.connectButton);

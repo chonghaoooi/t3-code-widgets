@@ -3,9 +3,13 @@
     android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:padding="24dp" android:orientation="vertical" android:focusableInTouchMode="true">
-        <ImageView android:layout_width="62dp" android:layout_height="42dp"
-            android:src="@drawable/t3" android:layout_marginTop="12dp"
-            android:contentDescription="@string/initial"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:layout_width="62dp" android:layout_height="42dp"
+                android:src="@drawable/t3" android:contentDescription="@string/initial"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <include layout="@layout/settings_button"/>
+        </LinearLayout>
         <TextView android:id="@+id/connectTitle" style="@style/ConnectText" android:text="@string/connect_mac"
             android:layout_marginTop="32dp" android:textColor="#F5F5F5" android:textSize="30sp"
             android:fontFamily="sans-serif-medium" android:letterSpacing="-0.03"/>

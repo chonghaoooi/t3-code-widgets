@@ -14,6 +14,11 @@ python3 -B bridge/test_feed.py
 - Android uses Java and RemoteViews. Robolectric renders examples in `app/build/previews/` and checks tap targets, layouts, caching, reconnects and screen-off behavior.
 - The Python bridge tests use a temporary SQLite database to check thread ordering, transcript filtering, event framing, timestamp batching, heartbeats and usage caching.
 - For an optional end-to-end check after [installing your own bridge](docs/setup.md), run `T3_TEST_DEVICE=1 ./build.sh :app:testDebugUnitTest --rerun-tasks` on the Mac. This exercises the real connection and is skipped in CI.
+- To test the public release lookup, run `T3_TEST_GITHUB=1 ./build.sh :app:testDebugUnitTest --tests '*UpdateTest'`. The optional test requests GitHub’s latest stable release metadata. Normal tests use local fixtures.
+
+## Android release format
+
+Increase Android’s version code for each release. Match the version name in the Git tag, for example `1.12` and `v1.12`. The checker accepts two or three numeric components. Publish the signed `T3-Widgets.apk` on the stable release marked latest. Keep the signing key consistent. The updater compares the installed certificate with the public release fingerprint before offering a download.
 
 ## Build your own signed APK
 

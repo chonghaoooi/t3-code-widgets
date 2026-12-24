@@ -9,8 +9,8 @@ android {
         applicationId 'local.kenny.t3widgets'
         minSdk 26
         targetSdk 35
-        versionCode 11
-        versionName '1.10'
+        versionCode 13
+        versionName '1.12'
     }
     signingConfigs {
         if (hasKey) local {
@@ -26,6 +26,7 @@ android {
         unitTests.all {
             systemProperty 'outDir', new File(buildDir, 'previews').absolutePath
             inputs.property 'testDevice', providers.environmentVariable('T3_TEST_DEVICE').getOrElse('0')
+            inputs.property 'testGitHub', providers.environmentVariable('T3_TEST_GITHUB').getOrElse('0')
             maxHeapSize = '1400m'
         }
     }

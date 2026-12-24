@@ -9,12 +9,8 @@ import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /** Lead with one thread. Taller instances add the two provider limits. */
 final class DashboardView {
@@ -74,9 +70,9 @@ final class DashboardView {
         if(showDone) key.add(status.days()[6]);
         if(showLimits) {
             for(String provider:new String[]{"codex","claude"}) {
-                JSONObject window=window(provider);
+                JSONObject window=UsageLimit.window(limits,provider);
                 if(window==null) key.add(null);
-                else Collections.addAll(key,window.optDouble("left"),resetLabel(window));
+                else Collections.addAll(key,window.optDouble("left"),UsageLimit.resetLabel(window,width>=350*scale));
             }
         }
     }
@@ -139,40 +135,15 @@ final class DashboardView {
         return Math.max(8,Math.min(max,100*space/p.measureText(text)));
     }
 
-    private JSONObject window(String provider) {
-        JSONObject window=limits==null?null:limits.optJSONObject(provider);
-        if(window==null) return null;
-        double left=window.optDouble("left");
-        long reset=window.optLong("reset");
-        long savedAt=window.optLong("savedAt");
-        long now=Instant.now().getEpochSecond();
-        if(window.has("savedAt") && (savedAt<=now-86400 || savedAt>now)) return null;
-        String kind=window.optString("kind");
-        if(!(left>=0 && left<=100) || !("weekly".equals(kind) || "session".equals(kind))) return null;
-        if(reset!=0 && (reset<=now || reset>253402300799L)) return null;
-        return window;
-    }
-    private String resetLabel(JSONObject window) {
-        String kind="weekly".equals(window.optString("kind"))?"Weekly":"Session";
-        if(window.has("savedAt")) {
-            return kind+" · Saved "+DateTimeFormatter.ofPattern("HH:mm",Locale.ENGLISH)
-                    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(window.optLong("savedAt")));
-        }
-        long reset=window.optLong("reset");
-        if(reset==0) return kind;
-        String time=DateTimeFormatter.ofPattern("EEE HH:mm",Locale.ENGLISH)
-                .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(reset));
-        return kind+(width>=350*scale?" · Resets ":" · ")+time;
-    }
     private void gauge(RemoteViews card,String provider,String name,boolean first) {
         RemoteViews row=view(R.layout.dashboard_limit);
         int gap=Math.round(10*c.getResources().getDisplayMetrics().density);
         row.setViewPadding(R.id.bucket,first?0:gap,0,first?gap:0,0);
-        JSONObject window=window(provider);
+        JSONObject window=UsageLimit.window(limits,provider);
         double left=window==null?0:window.optDouble("left");
-        int color=window==null || window.has("savedAt")?MUTED:left<=5?ERROR:left<=20?WARNING:WHITE;
-        String percent=window==null?"—":(left>0 && left<1?"<1":Integer.toString((int)left))+"%";
-        String detail=window==null?"Unavailable":resetLabel(window);
+        int color=UsageLimit.color(window);
+        String percent=UsageLimit.percent(window);
+        String detail=window==null?"Unavailable":UsageLimit.resetLabel(window,width>=350*scale);
         String label=window==null?percent:percent+" left";
         row.setTextViewText(R.id.providerName,name);
         row.setTextViewText(R.id.remaining,label);

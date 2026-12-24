@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="docs/widgets.md"><img src="docs/images/cover.jpg" width="100%" alt="T3 Code Widgets for Android. Dashboard above Agent and Recent threads on a five-column home screen."></a>
+  <a href="docs/widgets.md"><img src="docs/images/cover.jpg" width="100%" alt="T3 Code Widgets for Android. Usage and credits above Recent threads on an Android home screen."></a>
 </p>
 
 <p align="center">
@@ -13,27 +13,20 @@
   <strong><a href="https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets.apk">Download Android APK</a></strong> &nbsp; · &nbsp;
   <strong><a href="https://github.com/chonghaoooi/t3-code-widgets/releases/latest/download/T3-Widgets-Mac.zip">Mac setup kit</a></strong> &nbsp; · &nbsp;
   <a href="docs/setup.md">Install guide</a> &nbsp; · &nbsp;
-  <a href="docs/widgets.md">All 14 widgets</a> &nbsp; · &nbsp;
+  <a href="docs/widgets.md">All 15 widgets</a> &nbsp; · &nbsp;
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
-**T3 Code Widgets** puts your Mac’s [T3 Code](https://github.com/pingdotgg/t3code) threads on your Android home screen. See which run needs an approval, read the latest agent reply, or tap a thread to continue in the [official Android app](https://play.google.com/store/apps/details?id=com.t3tools.t3code).
+**T3 Code Widgets** brings your Mac’s [T3 Code](https://github.com/pingdotgg/t3code) activity to your Android home screen. Check your Codex credits, see when your limits reset and tap a thread to continue in the [official Android app](https://play.google.com/store/apps/details?id=com.t3tools.t3code).
 
-## Start with three widgets
+## Start with two widgets
 
-| Where | Widget | What you get |
+| Placement | Widget | What you get |
 | --- | --- | --- |
-| Top · 5 × 2 | **Dashboard** | The question or approval waiting for you, running count, completed runs today and Codex credits. |
-| Left · 3 × 4 | **Agent** | Scroll through replies and grouped activity. When work stops, see the past week and start a chat. |
-| Right · 2 × 4 | **Recent threads** | Up to eight threads with status and age. Tap a row to open it. |
+| Top · full width | **Usage & credits** | Codex balance, Codex and Claude limits, and local reset times. Make it three rows tall to see completed runs over seven days. |
+| Below · full width | **Recent threads** | Titles, status and time since the last update. Scroll through up to eight threads on Android 12 or later. |
 
-On a four-column grid, give Agent and Recent threads two columns each. Stretch Dashboard to three rows for Codex and Claude limits and reset times.
-
-<p align="center">
-  <a href="docs/widgets.md#credits-and-limits"><img src="docs/images/limits.png" width="46%" alt="Expanded Dashboard with Codex weekly and Claude session limits"></a>
-  &nbsp;
-  <a href="docs/widgets.md#activity-and-shortcuts"><img src="app/src/main/res/drawable-xxhdpi/preview_workspace.png" width="40%" alt="Workspace with an approval, two runs and a seven-day activity chart"></a>
-</p>
+Tap **Add** beside each preview. Hold a widget and drag its edges to resize. For a smaller layout, shrink **Usage & credits** to two rows or choose **More widgets → Codex credits** for the balance alone. [See all layouts](docs/widgets.md).
 
 ## Install
 
@@ -48,7 +41,9 @@ Already running the 1.9 bridge? Enter your Mac’s full Tailscale name or paste 
 
 ## Updates and privacy
 
-All widgets share one connection. While the phone is unlocked, the Mac checks for changes every five seconds. The stream pauses when the screen turns off. Switch off **Automatic updates** for a shared refresh about every 30 minutes.
+Tap **⚙ Settings → Check for updates** to look for a new stable Android release on GitHub. If one is available, tap **Download** and open the APK to confirm the update. [How updates work](docs/setup.md#upgrade)
+
+All widgets share one connection. While the phone is unlocked, the Mac checks for changes every five seconds. The stream pauses when the screen turns off. Switch off **Settings → Automatic refresh** for a shared refresh about every 30 minutes.
 
 Only pin **Agent** if you're comfortable seeing assistant replies on the home screen. The other widgets use thread metadata and optional usage figures. All previews here use sample data.
 

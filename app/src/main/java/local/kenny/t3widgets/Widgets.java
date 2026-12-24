@@ -37,9 +37,10 @@ public abstract class Widgets extends AppWidgetProvider {
     public static final class Finished extends Widgets { public Finished(){super(FINISHED);} }
     public static final class Credits extends Widgets { public Credits(){super(CREDITS);} }
     public static final class Agent extends Widgets { public Agent(){super(AGENT);} }
+    public static final class Usage extends Widgets { public Usage(){super(USAGE);} }
     public static final class Dashboard extends Widgets { public Dashboard(){super(DASHBOARD);} }
     static final Class<?>[] types={Overview.class,Running.class,Inbox.class,Recent.class,
-                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class,Finished.class,Credits.class,Agent.class,Dashboard.class};
+                                  Week.class,Actions.class,Resume.class,NewChat.class,Workspace.class,Models.class,Finished.class,Credits.class,Agent.class,Dashboard.class,Usage.class};
     private static final String SYNC="local.kenny.t3widgets.SYNC";
     private static final int[][] pinned=new int[types.length][];
     private static final android.util.SparseArray<List<Object>> drawn=new android.util.SparseArray<>();
@@ -99,8 +100,9 @@ public abstract class Widgets extends AppWidgetProvider {
                 .getAppWidgetIds(provider(c,AGENT)).length>0;
     }
     static boolean wantsLimits(Context c) {
-        return Status.galleryVisible() || AppWidgetManager.getInstance(c.getApplicationContext())
-                .getAppWidgetIds(provider(c,DASHBOARD)).length>0;
+        AppWidgetManager m=AppWidgetManager.getInstance(c.getApplicationContext());
+        return Status.galleryVisible() || m.getAppWidgetIds(provider(c,USAGE)).length>0
+                || m.getAppWidgetIds(provider(c,DASHBOARD)).length>0;
     }
     static boolean wantsCredits(Context c) {
         return wantsLimits(c) || AppWidgetManager.getInstance(c.getApplicationContext())
@@ -109,7 +111,7 @@ public abstract class Widgets extends AppWidgetProvider {
     static boolean needsClock(Context c) {
         if(Status.galleryVisible()) return true;
         AppWidgetManager m=AppWidgetManager.getInstance(c.getApplicationContext());
-        for(int k:new int[]{RECENT,FINISHED,RUNNING,INBOX,RESUME,WORKSPACE,DASHBOARD})
+        for(int k:new int[]{RECENT,FINISHED,RUNNING,INBOX,RESUME,WORKSPACE,DASHBOARD,USAGE})
             if(ids(c,m,k).length>0) return true;
         return false;
     }
@@ -174,9 +176,19 @@ public abstract class Widgets extends AppWidgetProvider {
         return (kind==RECENT || kind==AGENT)
                 && width<204*Math.max(1f,c.getResources().getConfiguration().fontScale);
     }
+    private static boolean detailed(int kind,int width,int height) {
+        return kind==RECENT && width>=250 && height>=244;
+    }
+    private static int recentRowHeight(Context c) {
+        return Math.round(47*Math.max(1,Math.min(1.35f,c.getResources().getConfiguration().fontScale)));
+    }
     private static int compactLimit(Context c,int kind,int width,int height) {
         boolean recent=kind==RECENT;
         int available=(height<=0?(recent?208:148):height)-51;
+        if(detailed(kind,width,height)) {
+            if(android.os.Build.VERSION.SDK_INT>=31 && !(c instanceof Gallery)) return 8;
+            return Math.min(8,available/recentRowHeight(c));
+        }
         int row=recent?32:30;
         if(twoColumns(c,kind,width))
             row=Math.max(40,Math.round(30*c.getResources().getConfiguration().fontScale)+10);
@@ -191,6 +203,10 @@ public abstract class Widgets extends AppWidgetProvider {
         List<Object> key=new ArrayList<>();
         java.util.Collections.addAll(key,k,w,h,c.getResources().getConfiguration().fontScale);
         if(k==NEW) return key;
+        if(k==USAGE) {
+            new UsageView(c,s,w,h).addKey(key);
+            return key;
+        }
         if(k==DASHBOARD) {
             new DashboardView(c,s,w,h).addKey(key);
             return key;
@@ -218,7 +234,7 @@ public abstract class Widgets extends AppWidgetProvider {
                 JSONObject item=s.item(group,i);
                 if(item==null) break;
                 java.util.Collections.addAll(key,item.optString("id"),item.optString("title"),item.optString("state"));
-                if(k==FINISHED || showRecentAge(c,w))
+                if(k==FINISHED || detailed(k,w,h) || showRecentAge(c,w))
                     key.add(age(item.optString(k==FINISHED?"ended":"changed")));
             }
             return key;
@@ -250,6 +266,7 @@ public abstract class Widgets extends AppWidgetProvider {
         return key;
     }
     static RemoteViews render(Context c,int k,Status s,int w,int h) {
+        if(k==USAGE) return new UsageView(c,s,w,h).render();
         if(k==DASHBOARD) return new DashboardView(c,s,w,h).render();
         if(k==NEW) {
             RemoteViews tile=layout(c,R.layout.new_chat);
@@ -259,13 +276,17 @@ public abstract class Widgets extends AppWidgetProvider {
             return tile;
         }
         JSONObject agent=k==AGENT && s.data!=null?s.data.optJSONObject("agent"):null;
-        RemoteViews card=layout(c,agent!=null?R.layout.agent:R.layout.widget);
+        RemoteViews card=layout(c,agent!=null?R.layout.agent:k==RECENT?R.layout.recent:R.layout.widget);
+        if(k==RECENT) {
+            card.setViewVisibility(R.id.recentList,View.GONE);
+            card.setViewVisibility(R.id.body,View.VISIBLE);
+        }
         if(agent==null) card.removeAllViews(R.id.body);
         if(k==CREDITS) {
             credits(c,card,s,w,h);
             return card;
         }
-        boolean slim=twoColumns(c,k,w);
+        boolean slim=twoColumns(c,k,w) && !detailed(k,w,h);
         String heading=agent==null?names[k]:agent.optString("title",names[k]);
         if(k==RECENT || k==AGENT) {
             // Restore these values explicitly when a launcher reuses the view after a resize.
@@ -273,7 +294,10 @@ public abstract class Widgets extends AppWidgetProvider {
             int side=Math.round((slim?10:15)*density);
             card.setViewPadding(R.id.card,side,Math.round(6*density),side,Math.round(9*density));
             card.setViewVisibility(R.id.icon,slim?View.GONE:View.VISIBLE);
-            card.setTextViewTextSize(R.id.heading,android.util.TypedValue.COMPLEX_UNIT_SP,slim?13:14);
+            if(detailed(k,w,h)) {
+                card.setTextViewTextSize(R.id.heading,android.util.TypedValue.COMPLEX_UNIT_DIP,
+                        Math.min(18,16*c.getResources().getConfiguration().fontScale));
+            } else card.setTextViewTextSize(R.id.heading,android.util.TypedValue.COMPLEX_UNIT_SP,slim?13:14);
             if(slim) {
                 float scale=c.getResources().getConfiguration().fontScale;
                 if(k==RECENT && w<66+88*scale) heading="Recent";
@@ -472,7 +496,8 @@ public abstract class Widgets extends AppWidgetProvider {
     }
     private static void compactThreads(Context c,RemoteViews card,Status s,int kind,int width,int height) {
         boolean recent=kind==RECENT;
-        boolean stacked=twoColumns(c,kind,width);
+        boolean rich=detailed(kind,width,height);
+        boolean stacked=!rich && twoColumns(c,kind,width);
         String group=compactGroup(s,kind);
         if(s.item(group,0)==null) {
             RemoteViews note=layout(c,R.layout.note);
@@ -485,19 +510,28 @@ public abstract class Widgets extends AppWidgetProvider {
         }
         // Preserve the full title width by placing the age beside the status on stacked rows.
         int limit=compactLimit(c,kind,width,height);
-        boolean showAge=showRecentAge(c,width);
+        boolean showAge=rich || showRecentAge(c,width);
+        boolean scroll=rich && android.os.Build.VERSION.SDK_INT>=31 && !(c instanceof Gallery)
+                && s.item(group,(height-51)/recentRowHeight(c))!=null;
+        List<RemoteViews> items=new ArrayList<>();
         for(int i=0;i<limit;i++) {
             JSONObject item=s.item(group,i);
             if(item==null) break;
-            if(i>0) card.addView(R.id.body,layout(c,stacked?R.layout.stacked_divider:R.layout.divider));
-            RemoteViews row=layout(c,stacked?R.layout.stacked_row:R.layout.compact_row);
+            if(i>0 && !scroll) card.addView(R.id.body,layout(c,stacked || rich?R.layout.stacked_divider:R.layout.divider));
+            RemoteViews row=layout(c,rich?R.layout.recent_row:stacked?R.layout.stacked_row:R.layout.compact_row);
             row.setTextViewText(R.id.title,item.optString("title"));
             if(recent) {
                 String state=item.optString("state");
                 String label="Question".equals(state)?"Needs input":"Completed".equals(state)?"Finished":state;
                 boolean showIcon=!stacked || width>=42+61*c.getResources().getConfiguration().fontScale;
                 row.setViewVisibility(R.id.dot,showIcon?View.VISIBLE:View.GONE);
-                if(showIcon) image(row,R.id.dot,statusIcon(state),tint(item));
+                if(rich) {
+                    float scale=recentRowHeight(c)/47f;
+                    row.setImageViewBitmap(R.id.dot,icon(statusIcon(state),tint(item),true));
+                    row.setTextViewTextSize(R.id.title,android.util.TypedValue.COMPLEX_UNIT_DIP,15*scale);
+                    row.setTextViewTextSize(R.id.rowState,android.util.TypedValue.COMPLEX_UNIT_DIP,12*scale);
+                    row.setTextViewTextSize(R.id.stamp,android.util.TypedValue.COMPLEX_UNIT_DIP,12*scale);
+                } else if(showIcon) image(row,R.id.dot,statusIcon(state),tint(item));
                 row.setViewVisibility(R.id.rowState,View.VISIBLE);
                 row.setTextViewText(R.id.rowState,label);
                 row.setTextColor(R.id.rowState,tint(item));
@@ -509,9 +543,34 @@ public abstract class Widgets extends AppWidgetProvider {
                 String age=age(item.optString("ended"));
                 row.setTextViewText(R.id.stamp,age.isEmpty() || "now".equals(age)?age:age+" ago");
             }
-            click(c,row,R.id.row,OpenT3.thread(s.data,item));
-            card.addView(R.id.body,row);
+            String path=OpenT3.thread(s.data,item);
+            if(scroll) {
+                row.setOnClickFillInIntent(R.id.row,new Intent().putExtra(OpenT3.RECENT_PATH,path));
+                items.add(row);
+            } else {
+                click(c,row,R.id.row,path);
+                card.addView(R.id.body,row);
+            }
         }
+        if(scroll && android.os.Build.VERSION.SDK_INT>=31) scrollingThreads(c,card,items,height);
+    }
+
+    @android.annotation.TargetApi(31)
+    private static void scrollingThreads(Context c,RemoteViews card,List<RemoteViews> items,int height) {
+        int space=height-51;
+        int rows=space/recentRowHeight(c);
+        float rowHeight=(space+1f)/rows-1;
+        RemoteViews.RemoteCollectionItems.Builder builder=new RemoteViews.RemoteCollectionItems.Builder();
+        for(int i=0;i<items.size();i++) {
+            RemoteViews item=items.get(i);
+            // The launcher supplies its own LayoutParams for the list item root.
+            item.setViewLayoutHeight(R.id.recentDetails,rowHeight,android.util.TypedValue.COMPLEX_UNIT_DIP);
+            builder.addItem(i,item);
+        }
+        card.setViewVisibility(R.id.body,View.GONE);
+        card.setViewVisibility(R.id.recentList,View.VISIBLE);
+        card.setPendingIntentTemplate(R.id.recentList,OpenT3.recentTemplate(c));
+        card.setRemoteAdapter(R.id.recentList,builder.build());
     }
 
     private static void compactResume(RemoteViews body,int height) {
